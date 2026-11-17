@@ -4,3 +4,5 @@
 section,.chart,.bottom>*,main>*,aside{min-width:0}.chart{width:100%}
 
 nav{align-items:center}
+
+.table-scroll{overflow-x:auto;max-width:100%}.table-scroll table{min-width:360px}
