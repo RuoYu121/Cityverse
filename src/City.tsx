@@ -1,20 +1,52 @@
-import {Canvas} from '@react-three/fiber';
+import {memo,useLayoutEffect,useMemo,useRef,useState,useEffect} from 'react';
+import {Canvas,useFrame,useThree} from '@react-three/fiber';
 import {OrbitControls,Line} from '@react-three/drei';
+import {Color,InstancedMesh,Object3D,Vector3} from 'three';
+import type {OrbitControls as OrbitControlsType} from 'three-stdlib';
 import {useCity} from './store';
-import {nodes, edges, lanePoint, STOP, carPose} from './simulation';
-const colors=['#32677b','#395677','#477469','#355746'];
-function Box({position,size,color}:{position:[number,number,number];size:[number,number,number];color:string}){return <mesh position={position}><boxGeometry args={size}/><meshStandardMaterial color={color} roughness={.65}/></mesh>;}
-export default function City(){
- const {sim,route,selected}=useCity();
- return <Canvas camera={{position:[155,160,180],fov:48}} dpr={[1,1.5]}><color attach="background" args={['#091820']}/><fog attach="fog" args={['#091820',250,550]}/><ambientLight intensity={1.7}/><directionalLight position={[50,100,60]} intensity={2.5}/>
- <Box position={[0,-2,0]} size={[204,3,204]} color="#142b36"/>
- {[-80,-40,0,40,80].map(p=><group key={p}><Box position={[p,0,0]} size={[9,.2,192]} color="#22343e"/><Box position={[0,0,p]} size={[192,.2,9]} color="#22343e"/><Line points={[[p,.2,-96],[p,.2,96]]} color="#677c82" lineWidth={1} dashed dashSize={2} gapSize={2}/><Line points={[[-96,.2,p],[96,.2,p]]} color="#677c82" lineWidth={1} dashed dashSize={2} gapSize={2}/></group>)}
- {Array.from({length:16},(_,i)=>{const x=(i%4)*40-60,z=Math.floor(i/4)*40-60;const district=(x>0?1:0)+(z>0?2:0);return <group key={i}><Box position={[x,.1,z]} size={[29,.6,29]} color={district===3?'#1d403a':'#233c48'}/>{[0,1,2,3].map(j=>{const h=district===3?3:8+((i*7+j*11)%24),bx=x+(j%2?8:-8),bz=z+(j>1?8:-8);return <group key={j}><Box position={[bx,h/2,bz]} size={[10,h,10]} color={colors[district]}/><Box position={[bx,h+.3,bz]} size={[10.3,.6,10.3]} color="#75b8bc"/>{district===3?<mesh position={[bx,7,bz]}><icosahedronGeometry args={[5,0]}/><meshStandardMaterial color="#4f9575"/></mesh>:<><Box position={[bx,h*.55,bz+5.05]} size={[7,.5,.1]} color="#a9e9d8"/><Box position={[bx+5.05,h*.72,bz]} size={[.1,.5,7]} color="#a9e9d8"/></>}</group>})}</group>})}
- {edges.map(e=>{const p=lanePoint(e.from,e.to,STOP),a=nodes[e.from],b=nodes[e.to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40;return <Line key={e.key} points={[[p.x-dz*1.5,.25,p.z+dx*1.5],[p.x+dz*1.5,.25,p.z-dx*1.5]]} color="#8ea8ad" lineWidth={2}/>;})}
- {nodes.map(n=>{const s=sim.signals[n.id];return <group key={n.id}><mesh position={[n.x,.25,n.z]} onClick={e=>{e.stopPropagation();useCity.setState({selected:n.id});}}><cylinderGeometry args={[selected===n.id?3.8:2.3,2.3,.1,24]}/><meshStandardMaterial color={selected===n.id?'#f4c77a':'#294753'} emissive={selected===n.id?'#664a16':'#102530'}/></mesh>{[0,1].map(axis=><mesh key={axis} position={[n.x+(axis===0?5:0),2,n.z+(axis===1?5:0)]}><sphereGeometry args={[.75,8,8]}/><meshBasicMaterial color={s.clearance>0?'#f56b78':s.axis!==axis?'#f56b78':s.yellow>0?'#ffbe66':'#68edb6'}/></mesh>)}</group>})}
- {sim.incident('12-13')&&<Line points={[[3,1,1.6],[37,1,1.6]]} color="#ff735f" lineWidth={6}/>}
- {route.length>1&&<Line points={route.map(i=>[nodes[i].x,2,nodes[i].z] as [number,number,number])} color="#a8ff6a" lineWidth={5}/>}
- {sim.cars.map(c=>{const {x,z,angle}=carPose(c);return <group key={c.id} position={[x,1,z]} rotation={[0,angle,0]}><Box position={[0,0,0]} size={[1.6,1.2,3.2]} color={c.speed<1?'#ffbb72':c.id%3?'#7be4cc':'#e8edf1'}/><Box position={[0,.8,-.2]} size={[1.2,.6,1.6]} color="#305064"/></group>})}
- <OrbitControls makeDefault minDistance={65} maxDistance={340} maxPolarAngle={Math.PI/2.15} target={[0,0,0]}/><gridHelper args={[220,22,'#244d59','#16323e']} position={[0,-.3,0]}/>
- </Canvas>;
+import {nodes,edges,lanePoint,STOP,carPose} from './simulation';
+import {districtModels,type Kind,type Part} from './cityModels';
+function Shape({kind}:{kind:Kind}){return kind==='cylinder'?<cylinderGeometry args={[1,1,1,10]}/>:kind==='cone'?<coneGeometry args={[1,1,8]}/>:kind==='sphere'?<icosahedronGeometry args={[1,1]}/>:<boxGeometry/>;}
+const StaticBatch=memo(function StaticBatch({kind,parts,night}:{kind:Kind;parts:Part[];night:boolean}){
+ const ref=useRef<InstancedMesh>(null),dummy=useMemo(()=>new Object3D(),[]);
+ useLayoutEffect(()=>{const mesh=ref.current!;parts.forEach((p,i)=>{dummy.position.set(...p.p);dummy.scale.set(...p.s);dummy.rotation.set(0,p.ry??0,0);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new Color(p.color));});mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();},[parts,dummy]);
+ return <instancedMesh ref={ref} args={[undefined,undefined,parts.length]}><Shape kind={kind}/>{kind==='glow'?<meshBasicMaterial color={night?'#ffffff':'#afc7b2'}/>:<meshStandardMaterial roughness={.7} metalness={kind==='box'?.15:0}/>}</instancedMesh>;
+});
+const Town=memo(function Town({night}:{night:boolean}){return <>{(Object.keys(districtModels) as Kind[]).map(k=><StaticBatch key={k} kind={k} parts={districtModels[k]} night={night}/>)}</>;});
+function Traffic(){
+ const body=useRef<InstancedMesh>(null),glass=useRef<InstancedMesh>(null),wheels=useRef<InstancedMesh>(null),head=useRef<InstancedMesh>(null),tail=useRef<InstancedMesh>(null),signals=useRef<InstancedMesh>(null);
+ const dummy=useMemo(()=>new Object3D(),[]),colors=useMemo(()=>['#91d8c1','#edf0d9','#c4a77b','#7aa9c2'].map(c=>new Color(c)),[]),poses=useRef(new Map<number,{x:number;z:number;angle:number}>());
+ useFrame((_,delta)=>{
+  const state=useCity.getState(),sim=state.sim;const active=new Set<number>();
+  const place=(mesh:InstancedMesh,i:number,x:number,y:number,z:number,sx:number,sy:number,sz:number,angle:number,roll=0)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,angle,roll);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);};
+  sim.cars.forEach((c,i)=>{
+   active.add(c.id);const target=carPose(c);let p=poses.current.get(c.id);if(!p||Math.hypot(p.x-target.x,p.z-target.z)>8){p={...target};poses.current.set(c.id,p);}const factor=state.running?Math.min(1,delta*20):1;p.x+=(target.x-p.x)*factor;p.z+=(target.z-p.z)*factor;p.angle+=Math.atan2(Math.sin(target.angle-p.angle),Math.cos(target.angle-p.angle))*factor;
+   const {x,z,angle}=p,co=Math.cos(angle),si=Math.sin(angle),long=c.id%7===0;
+   place(body.current!,i,x,.75,z,1.65,.75,long?3.5:3.2,angle);body.current!.setColorAt(i,colors[c.id%4]);
+   place(glass.current!,i,x-si*.2,1.3,z-co*.2,1.35,.65,long?2.1:1.7,angle);
+   for(let w=0;w<4;w++){const lx=w%2?.82:-.82,lz=w>1?1.05:-1.05;place(wheels.current!,i*4+w,x+lx*co+lz*si,.42,z-lx*si+lz*co,.34,.22,.34,angle,Math.PI/2);}
+   for(let k=0;k<2;k++){const lx=k?.55:-.55;place(head.current!,i*2+k,x+lx*co+1.65*si,.84,z-lx*si+1.65*co,.35,.2,.12,angle);place(tail.current!,i*2+k,x+lx*co-1.65*si,.84,z-lx*si-1.65*co,.35,.2,.12,angle);tail.current!.setColorAt(i*2+k,new Color(c.speed<1?'#ff735b':'#963a38'));}
+  });
+  for(const id of poses.current.keys())if(!active.has(id))poses.current.delete(id);
+  for(const [ref,multiplier] of [[body,1],[glass,1],[wheels,4],[head,2],[tail,2]] as const){ref.current!.count=sim.cars.length*multiplier;ref.current!.instanceMatrix.needsUpdate=true;if(ref.current!.instanceColor)ref.current!.instanceColor.needsUpdate=true;}
+  edges.forEach((e,i)=>{const p=lanePoint(e.from,e.to,STOP),a=nodes[e.from],b=nodes[e.to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40,s=sim.signals[e.to],axis=a.z===b.z?0:1;
+   const activeLight=s.clearance||s.axis!==axis?0:s.yellow?1:2;
+   for(let j=0;j<3;j++){place(signals.current!,i*3+j,p.x-dz*2.7-dx*.26,4.2-j*.5,p.z+dx*2.7-dz*.26,.18,.18,.18,0);signals.current!.setColorAt(i*3+j,new Color(j===activeLight?['#ff7765','#ffd17c','#7df0b1'][j]:'#243831'));}
+  });signals.current!.instanceMatrix.needsUpdate=true;signals.current!.instanceColor!.needsUpdate=true;
+ });
+ return <><instancedMesh ref={body} args={[undefined,undefined,300]} frustumCulled={false}><boxGeometry/><meshStandardMaterial roughness={.4} metalness={.25}/></instancedMesh><instancedMesh ref={glass} args={[undefined,undefined,300]} frustumCulled={false}><boxGeometry/><meshStandardMaterial color="#264d63" metalness={.4} roughness={.2}/></instancedMesh><instancedMesh ref={wheels} args={[undefined,undefined,1200]} frustumCulled={false}><cylinderGeometry args={[1,1,1,8]}/><meshStandardMaterial color="#18242b"/></instancedMesh><instancedMesh ref={head} args={[undefined,undefined,600]} frustumCulled={false}><boxGeometry/><meshBasicMaterial color="#fff0be"/></instancedMesh><instancedMesh ref={tail} args={[undefined,undefined,600]} frustumCulled={false}><boxGeometry/><meshBasicMaterial/></instancedMesh><instancedMesh ref={signals} args={[undefined,undefined,edges.length*3]} frustumCulled={false}><sphereGeometry args={[1,6,6]}/><meshBasicMaterial/></instancedMesh></>;
 }
+function CameraRig({view}:{view:number}){
+ const controls=useRef<OrbitControlsType>(null),{camera}=useThree();
+ useEffect(()=>{const positions:[[number,number,number],[number,number,number],[number,number,number]]=[[170,175,195],[0,260,4],[105,60,115]];camera.position.set(...positions[view%3]);controls.current?.target.copy(new Vector3(0,0,0));controls.current?.update();},[view,camera]);
+ return <OrbitControls ref={controls} makeDefault minDistance={45} maxDistance={380} maxPolarAngle={Math.PI/2.12} enableDamping dampingFactor={.08}/>;
+}
+const City=memo(function City(){
+ const route=useCity(s=>s.route),selected=useCity(s=>s.selected),incident=useCity(s=>s.sim.incident('12-13'));const [night,setNight]=useState(false),[view,setView]=useState(0);
+ return <><div className="city-toolbar"><button onClick={()=>setView(v=>v+3)}>复位视角</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+(v%3===1?0:1))}>{view%3===1?'城市透视':'俯视路网'}</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+2)}>街区近景</button><button onClick={()=>setNight(n=>!n)}>{night?'切换日景':'切换夜景'}</button></div><Canvas camera={{position:[170,175,195],fov:48}} dpr={[1,1.5]}><color attach="background" args={[night?'#07131d':'#102731']}/><fog attach="fog" args={[night?'#07131d':'#102731',300,620]}/><hemisphereLight args={['#c8e9ff','#506751',night?.65:2]}/><directionalLight position={[-70,110,60]} intensity={night?.8:2.6} color="#ffe4bb"/><directionalLight position={[80,70,-50]} intensity={night?.8:1.1} color="#8ac9ef"/><Town night={night}/><Traffic/>
+ {nodes.map(n=><mesh key={n.id} position={[n.x,.19,n.z]} rotation={[-Math.PI/2,0,0]} onClick={e=>{e.stopPropagation();useCity.setState({selected:n.id});}}><ringGeometry args={[selected===n.id?2.7:1.2,selected===n.id?3.1:1.5,24]}/><meshBasicMaterial color={selected===n.id?'#f5cc8a':'#507683'} transparent opacity={selected===n.id?.9:.45}/></mesh>)}
+ {incident&&<Line points={[[6,.28,1.8],[34,.28,1.8]]} color="#f78260" lineWidth={5}/>}
+ {route.length>1&&<Line points={route.map(i=>[nodes[i].x,.35,nodes[i].z] as [number,number,number])} color="#a8ff6a" lineWidth={4}/>}
+ <CameraRig view={view}/></Canvas></>;
+});
+export default City;
