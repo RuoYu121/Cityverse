@@ -3,12 +3,16 @@ export {astar, nodes, edges, names} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
 export type Mode = 'fixed' | 'adaptive';
 export type Routing = 'distance' | 'dynamic';
+export type JunctionMode = 'exclusive' | 'parallel';
+export type Movement = 'straight' | 'left' | 'right' | 'uturn';
+export function movement(c:Car):Movement {const a=nodes[c.path[c.leg]],b=nodes[c.path[c.leg+1]],next=c.path[c.leg+2];if(next===undefined)return 'straight';const d=nodes[next],ix=b.x-a.x,iz=b.z-a.z,ox=d.x-b.x,oz=d.z-b.z;const cross=ix*oz-iz*ox;return cross>0?'right':cross<0?'left':ix*ox+iz*oz>0?'straight':'uturn';}
+export function compatible(a:Car,b:Car):boolean {if(a.path[a.leg+1]!==b.path[b.leg+1]||movement(a)!=='straight'||movement(b)!=='straight')return false;const af=nodes[a.path[a.leg]],bf=nodes[b.path[b.leg]],n=nodes[a.path[a.leg+1]];return af.x+bf.x===2*n.x&&af.z+bf.z===2*n.z;}
 export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number};
 export const ENTRY = .15, STOP = .85, GAP = .125;
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = {x:number;z:number};
 export type Crossing = {node:number;outKey:string|null;distance:number;length:number;points:Point[];samples:number[]};
-export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
+export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;junctionWait?:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
 export type Demand = {id:number;at:number;start:number;end:number};
 type Pending = Demand & {path:number[]};
 export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string};
@@ -37,7 +41,7 @@ export function carPose(car:Car){
   return {...p,angle:Math.atan2(dx,dz)};
 }
 export class Simulation {
-  routing:Routing; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null;
+  routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
@@ -67,7 +71,9 @@ export class Simulation {
   canCross(c:Car){
     const node=c.path[c.leg+1],s=this.signals[node],axis=nodes[c.path[c.leg]].z===nodes[node].z?0:1;
     const next=c.path[c.leg+2];
-    return !s.yellow&&!s.clearance&&s.axis===axis&&!this.occupied(node)&&(next===undefined||this.entryFree(`${node}-${next}`));
+    const occupants=this.cars.filter(other=>other!==c&&other.crossing?.node===node);
+    const safe=occupants.length===0||(this.junctionMode==='parallel'&&occupants.every(other=>compatible(c,other)));
+    return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||this.entryFree(`${node}-${next}`));
   }
   private signalsStep(dt:number){
     for(let i=0;i<25;i++){
@@ -88,7 +94,7 @@ export class Simulation {
       if(c.speed<1)c.wait+=dt;
       cross.distance=Math.min(cross.length,cross.distance+c.speed*dt);
       if(cross.distance>=cross.length-EPS){
-        if(cross.outKey){c.leg++;c.p=ENTRY;c.crossing=undefined;}
+        if(cross.outKey){c.leg++;c.p=ENTRY;c.crossing=undefined;c.junctionWait=0;}
         else{done.add(c.id);this.completed++;this.completedWait+=c.wait+c.entryWait;this.completedEntryWait+=c.entryWait;this.tripTotal+=this.time-c.born;}
       }
     }
@@ -127,11 +133,11 @@ export class Simulation {
         const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
         const old=c.p;c.p=Math.max(old,Math.min(limit,old+speed*dt/40));c.speed=(c.p-old)*40/dt;
         if(c.speed<1)c.wait+=dt;
-        front=c.p;if(c.p>=STOP-EPS)requests.push(c);
+        front=c.p;if(c.p>=STOP-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
       }
     }
-    // Longest accumulated road wait first, deterministic ID tie break. Grant at most one per junction.
-    requests.sort((a,b)=>b.wait-a.wait||a.id-b.id);
+    // Local stop-line wait provides deterministic fairness, including for turning traffic.
+    requests.sort((a,b)=>(b.junctionWait??0)-(a.junctionWait??0)||a.id-b.id);
     for(const c of requests)if(this.canCross(c)){c.crossing=makeCrossing(c);c.speed=Math.min(c.speed,CROSS_SPEED);}
     if(Math.floor(this.time)>this.lastSample){this.lastSample=Math.floor(this.time);this.history.push(this.metrics());if(this.history.length>120)this.history.shift();}
   }
