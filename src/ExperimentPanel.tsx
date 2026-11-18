@@ -1,0 +1,18 @@
+import {useEffect,useRef,useState} from 'react';
+import {experimentCsv,groupName,summaries,type ExperimentResult} from './experiments';
+import type {Scenario} from './simulation';
+const labels={normal:'日常交通',peak:'早晚高峰',incident:'突发拥堵'};
+export default function ExperimentPanel({scenario}:{scenario:Scenario}){
+ const worker=useRef<Worker|null>(null),[count,setCount]=useState(3),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[result,setResult]=useState<ExperimentResult|null>(null),[error,setError]=useState('');
+ useEffect(()=>()=>worker.current?.terminate(),[]);
+ function cancel(){worker.current?.terminate();worker.current=null;setBusy(false);setError('实验已取消，未生成完整结果。');}
+ function run(){worker.current?.terminate();setResult(null);setError('');setProgress(0);setBusy(true);
+  try{const w=new Worker(new URL('./experiments.worker.ts',import.meta.url),{type:'module'});worker.current=w;
+  w.onmessage=e=>{if(worker.current!==w)return;const d=e.data;if(d.type==='progress')setProgress(d.done);if(d.type==='done'){setResult(d.result);setBusy(false);w.terminate();worker.current=null;}if(d.type==='error'){setError(d.message);setBusy(false);w.terminate();worker.current=null;}};
+  w.onerror=()=>{setError('后台实验运行失败，请重试。');setBusy(false);w.terminate();worker.current=null;};
+  w.postMessage({scenario,seeds:Array.from({length:count},(_,i)=>2026+i),demandSeconds:180,drainSeconds:60});
+  }catch{setError('当前浏览器无法启动后台实验。');setBusy(false);}
+ }
+ function download(){if(!result)return;const url=URL.createObjectURL(new Blob(['\ufeff'+experimentCsv(result)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='cityverse-multiseed.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ return <section className="experiment-panel"><div className="section-title"><h3>多种子算法实验</h3><small>BACKGROUND LAB</small></div><p className="hint">四组策略 · 相同需求序列 · 180 秒新增需求 + 60 秒继续运行。无预热，统计包含全程；实验使用所选场景的默认事件，不使用临时手动开关。</p><div className="experiment"><select aria-label="实验种子数量" disabled={busy} value={count} onChange={e=>setCount(+e.target.value)}>{[3,5,10].map(n=><option key={n} value={n}>{n} 个种子 / {n*4} 次</option>)}</select><button className="primary" disabled={busy} onClick={run}>{busy?`运行中 ${progress}/${count*4}`:'运行多种子实验'}</button>{busy&&<button onClick={cancel}>取消实验</button>}{result&&<button onClick={download}>导出 CSV ↓</button>}</div><p className="hint" role="status">{error|| (busy?'实验在后台执行，可继续操作城市。':'')}</p>{result?<><p className="hint">{labels[result.config.scenario]} · 种子 {result.config.seeds.join('、')} · 均值 ± 样本标准差（不是置信区间）</p><div className="table-scroll"><table><thead><tr><th>信号 / 路线</th><th>完成 / 辆</th><th>未完成 / 辆</th><th>总等待 / 车·秒</th><th>较基线差值</th></tr></thead><tbody>{summaries(result.rows).map(r=><tr key={groupName(r.mode,r.routing)}><td>{groupName(r.mode,r.routing)}</td><td>{r.completed.mean.toFixed(1)} ± {r.completed.sd.toFixed(1)}</td><td>{r.unfinished.mean.toFixed(1)}</td><td>{r.totalWait.mean.toFixed(0)} ± {r.totalWait.sd.toFixed(0)}</td><td>{r.pairedDelta.mean.toFixed(0)}</td></tr>)}</tbody></table></div><p className="hint">基线：固定信号 / 距离优先。差值按同种子配对，负值表示总等待减少；仍需同时关注未完成需求。</p><details><summary>查看 {result.rows.length} 次原始结果</summary><div className="table-scroll"><table><thead><tr><th>种子</th><th>策略</th><th>需求</th><th>完成</th><th>在途</th><th>入口</th><th>改道</th></tr></thead><tbody>{result.rows.map(r=><tr key={`${r.seed}-${r.mode}-${r.routing}`}><td>{r.seed}</td><td>{groupName(r.mode,r.routing)}</td><td>{r.generated}</td><td>{r.completed}</td><td>{r.count}</td><td>{r.pending}</td><td>{r.reroutes}</td></tr>)}</tbody></table></div></details></>:!busy&&<div className="empty">选择种子数量，比较信号控制与动态改道的独立贡献。</div>}</section>;
+}

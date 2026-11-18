@@ -2,15 +2,17 @@ import {astar, nodes, edges} from './network';
 export {astar, nodes, edges, names} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
 export type Mode = 'fixed' | 'adaptive';
+export type Routing = 'distance' | 'dynamic';
+export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number};
 export const ENTRY = .15, STOP = .85, GAP = .125;
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = {x:number;z:number};
 export type Crossing = {node:number;outKey:string|null;distance:number;length:number;points:Point[];samples:number[]};
-export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;crossing?:Crossing};
+export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
 export type Demand = {id:number;at:number;start:number;end:number};
 type Pending = Demand & {path:number[]};
 export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string};
-export type Metrics = {time:number;count:number;speed:number;congestion:number;wait:number;completed:number;trip:number;pending:number;generated:number;totalWait:number;entryWait:number;unfinished:number};
+export type Metrics = {time:number;count:number;speed:number;congestion:number;wait:number;completed:number;trip:number;pending:number;generated:number;totalWait:number;entryWait:number;unfinished:number;reroutes:number};
 export function lanePoint(from:number,to:number,p:number):Point {
   const a=nodes[from],b=nodes[to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40;
   return {x:a.x+dx*40*p-dz*1.8,z:a.z+dz*40*p+dx*1.8};
@@ -35,15 +37,30 @@ export function carPose(car:Car){
   return {...p,angle:Math.atan2(dx,dz)};
 }
 export class Simulation {
+  routing:Routing; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
-  constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026){this.seed=seed;}
+  constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026,routing:Routing='dynamic'){this.seed=seed;this.routing=routing;}
   random(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296;}
   key(c:Car){return `${c.path[c.leg]}-${c.path[c.leg+1]}`;}
-  incident(key:string){return this.scenario==='incident'&&(key==='12-13'||key==='13-12');}
+  incident(key:string){return (this.incidentOverride??(this.scenario==='incident'))&&(key==='12-13'||key==='13-12');}
   occupancy(){const counts:Record<string,number>={};for(const c of this.cars){const key=c.crossing?.outKey??this.key(c);counts[key]=(counts[key]??0)+1;}return counts;}
   weights(){const counts=this.occupancy();return Object.fromEntries(edges.map(e=>[e.key,1+(counts[e.key]??0)*.5+(this.incident(e.key)?12:0)]));}
+  replanCar(c:Car,weights:Record<string,number>){
+    if(this.routing!=='dynamic'||c.crossing||c.p<.65||this.time-(c.lastRouteCheck??-Infinity)<3||this.time-(c.lastReroute??-Infinity)<12)return false;
+    c.lastRouteCheck=this.time;
+    const old=c.path.slice(c.leg+1),goal=c.path[c.path.length-1];if(old.length<2)return false;
+    // Exclude visited nodes so a reroute cannot introduce a U-turn or route cycle.
+    const blocked=new Set(c.path.slice(0,c.leg+1)),allowed={...weights};
+    for(const e of edges)if(blocked.has(e.to))allowed[e.key]=Infinity;
+    const next=astar(old[0],goal,allowed);if(next.length<2)return false;
+    const cost=(p:number[])=>p.slice(1).reduce((sum,to,i)=>sum+(weights[`${p[i]}-${to}`]??1),0);
+    const oldCost=cost(old),newCost=cost(next),saved=oldCost-newCost;
+    if(saved<2||saved/oldCost<.2)return false;
+    c.path=[...c.path.slice(0,c.leg+1),...next];c.lastReroute=this.time;this.reroutes++;
+    this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:saved});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
+  }
   queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[nodes[c.path[c.leg]].z===nodes[id].z?0:1]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
   entryFree(key:string){return !this.cars.some(c=>c.crossing?c.crossing.outKey===key:this.key(c)===key&&c.p<ENTRY+GAP-EPS);}
@@ -82,7 +99,7 @@ export class Simulation {
     while(this.nextSpawn<=this.time+EPS&&this.nextSpawn<this.demandUntil-EPS){
       const start=Math.floor(this.random()*25);let end=Math.floor(this.random()*24);if(end>=start)end++;
       const demand={id:this.demands.length,at:this.nextSpawn,start,end};this.demands.push(demand);
-      this.pending.push({...demand,path:astar(start,end,this.weights())});this.nextSpawn+=this.scenario==='normal'?.75:.28;
+      this.pending.push({...demand,path:astar(start,end,this.routing==='dynamic'?this.weights():{})});this.nextSpawn+=this.scenario==='normal'?.75:.28;
     }
     const retained:Pending[]=[],blocked=new Set<string>();
     for(const d of this.pending){const key=`${d.path[0]}-${d.path[1]}`;
@@ -97,6 +114,8 @@ export class Simulation {
     this.time+=dt;this.signalsStep(dt);const advanced=this.crossingsStep(dt);
     const admittedBefore=new Set(this.cars.map(c=>c.id));this.arrivals();
     for(const c of this.cars)if(!admittedBefore.has(c.id))advanced.add(c.id);
+    const routeWeights=this.routing==='dynamic'?this.weights():{};
+    for(const c of this.cars)this.replanCar(c,routeWeights);
     const lanes=new Map<string,Car[]>();for(const c of this.cars){if(c.crossing)continue;const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     const requests:Car[]=[];
     for(const [key,lane] of lanes){lane.sort((a,b)=>b.p-a.p||a.id-b.id);let front=Infinity;
@@ -121,7 +140,7 @@ export class Simulation {
     return {time:this.time,count:n,speed:n?this.cars.reduce((s,c)=>s+c.speed,0)/n*3.6:0,congestion:n?this.cars.filter(c=>c.speed<1).length/n*100:0,
       wait:this.completed?this.completedWait/this.completed:0,completed:this.completed,trip:this.completed?this.tripTotal/this.completed:0,
       pending:this.pending.length,generated:this.demands.length,totalWait:this.completedWait+pendingWait+this.cars.reduce((s,c)=>s+c.wait+c.entryWait,0),
-      entryWait:this.completed?this.completedEntryWait/this.completed:0,unfinished:n+this.pending.length};
+      entryWait:this.completed?this.completedEntryWait/this.completed:0,unfinished:n+this.pending.length,reroutes:this.reroutes};
   }
 }
 export function compare(scenario:Scenario,seconds=180){return (['fixed','adaptive'] as Mode[]).map(mode=>{const sim=new Simulation(scenario,mode,2026);sim.demandUntil=seconds;for(let t=0;t<seconds*10;t++)sim.step(.1);return {mode,...sim.metrics()};});}
