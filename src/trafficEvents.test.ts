@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {Simulation,STOP,ENTRY,astar,makeCrossing,type Car} from './simulation';
-import {activeEvent,validateConfig,validateEvent,type EventConfig} from './trafficEvents';
+import {activeEvent,validateConfig,validateEvent,snapshotEvents,type EventConfig} from './trafficEvents';
 const car=(id:number,path:number[],p=STOP):Car=>({id,path,leg:0,p,speed:0,wait:0,born:0,entryWait:0});
 const run=(s:Simulation,n:number)=>{for(let i=0;i<n*10;i++)s.step(.1);};
 describe('road events',()=>{
@@ -10,4 +10,6 @@ describe('road events',()=>{
  it('combines overlapping limits and independently restores closures',()=>{const s=new Simulation();const a=s.addEvent({key:'12-13',type:'speed',start:0,duration:2,speed:18});s.addEvent({key:'12-13',type:'speed',start:0,duration:5,speed:9});const c=s.addEvent({key:'12-13',type:'closure',start:1,duration:2,speed:12});expect(s.roadSpeed('12-13')).toBe(2.5);run(s,1);expect(s.roadClosed('12-13')).toBe(true);s.endEvent(c.id);expect(s.roadClosed('12-13')).toBe(false);run(s,2);expect(a.reason).toBe('expired');expect(s.roadSpeed('12-13')).toBe(2.5);run(s,3);expect(s.roadSpeed('12-13')).toBe(10);});
  it('keeps demand conserved through an event and restoration',()=>{const s=new Simulation('peak');s.addEvent({key:'12-13',type:'closure',start:5,duration:12,speed:12});for(let i=0;i<600;i++){s.step(.1);const m=s.metrics();expect(m.generated).toBe(m.completed+m.count+m.pending);}expect(s.events[0].reason).toBe('expired');});
  it('validates input and has reproducible event timing',()=>{expect(()=>validateEvent({key:'0-24',type:'closure',start:0,duration:10,speed:12})).toThrow();const cfg:EventConfig={version:1,scenario:'normal',mode:'fixed',routing:'distance',junctionMode:'parallel',seed:42,events:[{key:'1-2',type:'speed',start:2,duration:10,speed:12}]};expect(()=>validateConfig(cfg)).not.toThrow();expect(()=>validateConfig({...cfg,seed:-1})).toThrow();const a=new Simulation(cfg.scenario,cfg.mode,cfg.seed,cfg.routing),b=new Simulation(cfg.scenario,cfg.mode,cfg.seed,cfg.routing);for(const e of cfg.events){a.addEvent(e);b.addEvent(e);}run(a,20);run(b,20);expect(a.metrics()).toEqual(b.metrics());expect(a.demands).toEqual(b.demands);expect(activeEvent(a.events[0],20)).toBe(false);});
+ it('freezes active, expired and manually shortened events while omitting cancellations',()=>{const s=new Simulation();const e=s.addEvent({key:'12-13',type:'closure',start:0,duration:30,speed:12});run(s,3);s.endEvent(e.id);const later=s.addEvent({key:'1-2',type:'speed',start:10,duration:10,speed:12});s.endEvent(later.id);expect(snapshotEvents(s.events)).toEqual([{key:'12-13',type:'closure',start:0,duration:e.endedAt,speed:12}]);});
+
 });

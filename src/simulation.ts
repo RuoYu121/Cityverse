@@ -8,7 +8,7 @@ export type JunctionMode = 'exclusive' | 'parallel';
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
 export function movement(c:Car):Movement {const a=nodes[c.path[c.leg]],b=nodes[c.path[c.leg+1]],next=c.path[c.leg+2];if(next===undefined)return 'straight';const d=nodes[next],ix=b.x-a.x,iz=b.z-a.z,ox=d.x-b.x,oz=d.z-b.z;const cross=ix*oz-iz*ox;return cross>0?'right':cross<0?'left':ix*ox+iz*oz>0?'straight':'uturn';}
 export function compatible(a:Car,b:Car):boolean {if(a.path[a.leg+1]!==b.path[b.leg+1]||movement(a)!=='straight'||movement(b)!=='straight')return false;const af=nodes[a.path[a.leg]],bf=nodes[b.path[b.leg]],n=nodes[a.path[a.leg+1]];return af.x+bf.x===2*n.x&&af.z+bf.z===2*n.z;}
-export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number};
+export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number;cause:'closure'|'improvement';oldCost:number|null;newCost:number};
 export const ENTRY = .15, STOP = .85, GAP = .125;
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = {x:number;z:number};
@@ -71,7 +71,7 @@ export class Simulation {
     const oldCost=cost(old),newCost=cost(next),saved=oldCost-newCost;
     if(!forced&&(saved<2||saved/oldCost<.2))return false;
     c.path=[...c.path.slice(0,c.leg+1),...next];c.lastReroute=this.time;this.reroutes++;
-    this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:Number.isFinite(saved)?saved:0});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
+    this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:Number.isFinite(saved)?saved:0,cause:forced?'closure':'improvement',oldCost:Number.isFinite(oldCost)?oldCost:null,newCost});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
   }
   queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[nodes[c.path[c.leg]].z===nodes[id].z?0:1]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
@@ -90,7 +90,7 @@ export class Simulation {
       if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;}}continue;}
       s.elapsed+=dt;const q=this.queues(i);
       const change=this.mode==='fixed'?s.elapsed>=18-EPS:s.elapsed>=30-EPS||(s.elapsed>=8&&q[1-s.axis]>q[s.axis]+1)||(s.elapsed>=14&&q[s.axis]===0&&q[1-s.axis]>0);
-      if(change){s.yellow=2;s.reason=this.mode==='fixed'?'固定绿灯时长结束':s.elapsed>=30-EPS?'达到最长绿灯，保证对向服务':'对向排队优先';}
+      if(change){s.yellow=2;const current=s.axis===0?'东西':'南北',other=s.axis===0?'南北':'东西';s.reason=this.mode==='fixed'?`${current}绿灯 ${s.elapsed.toFixed(1)} 秒，固定时长结束`:`${current}绿灯 ${s.elapsed.toFixed(1)} 秒，${current}排队 ${q[s.axis]}、${other}排队 ${q[1-s.axis]}：${s.elapsed>=30-EPS?'达到最长绿灯':q[s.axis]===0?'当前方向无排队':'对向队列较长'}`;}
     }
   }
   private crossingsStep(dt:number){
