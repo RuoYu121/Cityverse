@@ -1,3 +1,4 @@
+import {activeEvent,validateEvent,type EventSpec,type EventRecord} from './trafficEvents';
 import {astar, nodes, edges} from './network';
 export {astar, nodes, edges, names} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
@@ -41,18 +42,25 @@ export function carPose(car:Car){
   return {...p,angle:Math.atan2(dx,dz)};
 }
 export class Simulation {
-  routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null;
+  routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
-  constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026,routing:Routing='dynamic'){this.seed=seed;this.routing=routing;}
+  constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026,routing:Routing='dynamic'){this.seed=seed;this.initialSeed=seed;this.routing=routing;}
   random(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296;}
   key(c:Car){return `${c.path[c.leg]}-${c.path[c.leg+1]}`;}
   incident(key:string){return (this.incidentOverride??(this.scenario==='incident'))&&(key==='12-13'||key==='13-12');}
+  addEvent(spec:EventSpec){validateEvent(spec);const record:EventRecord={...spec,id:this.eventId++};this.events.push(record);return record;}
+  endEvent(id:number){const event=this.events.find(e=>e.id===id);if(!event||event.endedAt!==undefined||this.time>=event.start+event.duration)return false;event.endedAt=this.time;event.reason='manual';return true;}
+  activeEvents(key?:string){return this.events.filter(e=>(!key||e.key===key)&&activeEvent(e,this.time));}
+  roadClosed(key:string){return this.activeEvents(key).some(e=>e.type==='closure');}
+  roadSpeed(key:string){const speeds=this.activeEvents(key).filter(e=>e.type==='speed').map(e=>e.speed/3.6);if(this.incident(key))speeds.push(1.8);return Math.min(10,...speeds);}
+  planningWeights(dynamic=this.routing==='dynamic'){const counts=dynamic?this.occupancy():{};return Object.fromEntries(edges.map(e=>[e.key,this.roadClosed(e.key)?Infinity:1+(counts[e.key]??0)*.5+(this.incident(e.key)?12:this.roadSpeed(e.key)<10?Math.max(0,10/this.roadSpeed(e.key)-1):0)]));}
   occupancy(){const counts:Record<string,number>={};for(const c of this.cars){const key=c.crossing?.outKey??this.key(c);counts[key]=(counts[key]??0)+1;}return counts;}
-  weights(){const counts=this.occupancy();return Object.fromEntries(edges.map(e=>[e.key,1+(counts[e.key]??0)*.5+(this.incident(e.key)?12:0)]));}
+  weights(){return this.planningWeights(true);}
   replanCar(c:Car,weights:Record<string,number>){
-    if(this.routing!=='dynamic'||c.crossing||c.p<.65||this.time-(c.lastRouteCheck??-Infinity)<3||this.time-(c.lastReroute??-Infinity)<12)return false;
+    const upcoming=c.path[c.leg+2],forced=upcoming!==undefined&&this.roadClosed(`${c.path[c.leg+1]}-${upcoming}`);
+    if((this.routing!=='dynamic'&&!forced)||c.crossing||c.p<.65||(!forced&&(this.time-(c.lastRouteCheck??-Infinity)<3||this.time-(c.lastReroute??-Infinity)<12)))return false;
     c.lastRouteCheck=this.time;
     const old=c.path.slice(c.leg+1),goal=c.path[c.path.length-1];if(old.length<2)return false;
     // Exclude visited nodes so a reroute cannot introduce a U-turn or route cycle.
@@ -61,9 +69,9 @@ export class Simulation {
     const next=astar(old[0],goal,allowed);if(next.length<2)return false;
     const cost=(p:number[])=>p.slice(1).reduce((sum,to,i)=>sum+(weights[`${p[i]}-${to}`]??1),0);
     const oldCost=cost(old),newCost=cost(next),saved=oldCost-newCost;
-    if(saved<2||saved/oldCost<.2)return false;
+    if(!forced&&(saved<2||saved/oldCost<.2))return false;
     c.path=[...c.path.slice(0,c.leg+1),...next];c.lastReroute=this.time;this.reroutes++;
-    this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:saved});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
+    this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:Number.isFinite(saved)?saved:0});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
   }
   queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[nodes[c.path[c.leg]].z===nodes[id].z?0:1]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
@@ -73,7 +81,7 @@ export class Simulation {
     const next=c.path[c.leg+2];
     const occupants=this.cars.filter(other=>other!==c&&other.crossing?.node===node);
     const safe=occupants.length===0||(this.junctionMode==='parallel'&&occupants.every(other=>compatible(c,other)));
-    return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||this.entryFree(`${node}-${next}`));
+    return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||(!this.roadClosed(`${node}-${next}`)&&this.entryFree(`${node}-${next}`)));
   }
   private signalsStep(dt:number){
     for(let i=0;i<25;i++){
@@ -89,7 +97,7 @@ export class Simulation {
     const done=new Set<number>(),advanced=new Set<number>();
     for(const c of this.cars){const cross=c.crossing;if(!cross)continue;
       advanced.add(c.id);
-      const target=cross.outKey&&this.incident(cross.outKey)?1.8:CROSS_SPEED;
+      const target=cross.outKey?Math.min(CROSS_SPEED,this.roadSpeed(cross.outKey)):CROSS_SPEED;
       c.speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
       if(c.speed<1)c.wait+=dt;
       cross.distance=Math.min(cross.length,cross.distance+c.speed*dt);
@@ -105,10 +113,10 @@ export class Simulation {
     while(this.nextSpawn<=this.time+EPS&&this.nextSpawn<this.demandUntil-EPS){
       const start=Math.floor(this.random()*25);let end=Math.floor(this.random()*24);if(end>=start)end++;
       const demand={id:this.demands.length,at:this.nextSpawn,start,end};this.demands.push(demand);
-      this.pending.push({...demand,path:astar(start,end,this.routing==='dynamic'?this.weights():{})});this.nextSpawn+=this.scenario==='normal'?.75:.28;
+      this.pending.push({...demand,path:astar(start,end,this.planningWeights())});this.nextSpawn+=this.scenario==='normal'?.75:.28;
     }
     const retained:Pending[]=[],blocked=new Set<string>();
-    for(const d of this.pending){const key=`${d.path[0]}-${d.path[1]}`;
+    for(const d of this.pending){if(d.path.length<2||this.roadClosed(`${d.path[0]}-${d.path[1]}`))d.path=astar(d.start,d.end,this.planningWeights());const key=`${d.path[0]}-${d.path[1]}`;
       // FIFO per departure lane; outgoing reservations also prevent spawning into a crossing vehicle.
       if(this.cars.length>=300||d.path.length<2||blocked.has(key)||!this.entryFree(key)){retained.push(d);blocked.add(key);continue;}
       this.cars.push({id:d.id,path:d.path,leg:0,p:ENTRY,speed:0,wait:0,born:d.at,entryWait:Math.max(0,this.time-d.at)});this.serial++;
@@ -117,10 +125,10 @@ export class Simulation {
   }
   step(dt:number){
     if(!Number.isFinite(dt)||dt<=0||dt>.1)throw new Error('Use a finite fixed step of at most 0.1 seconds');
-    this.time+=dt;this.signalsStep(dt);const advanced=this.crossingsStep(dt);
+    this.time+=dt;for(const event of this.events)if(!event.baseline&&activeEvent(event,this.time)){const m=this.metrics();event.baseline={speed:m.speed,count:m.count,wait:m.totalWait};}for(const event of this.events)if(event.endedAt===undefined&&this.time+EPS>=event.start+event.duration){event.endedAt=event.start+event.duration;event.reason='expired';}this.signalsStep(dt);const advanced=this.crossingsStep(dt);
     const admittedBefore=new Set(this.cars.map(c=>c.id));this.arrivals();
     for(const c of this.cars)if(!admittedBefore.has(c.id))advanced.add(c.id);
-    const routeWeights=this.routing==='dynamic'?this.weights():{};
+    const routeWeights=this.planningWeights();
     for(const c of this.cars)this.replanCar(c,routeWeights);
     const lanes=new Map<string,Car[]>();for(const c of this.cars){if(c.crossing)continue;const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     const requests:Car[]=[];
@@ -128,8 +136,8 @@ export class Simulation {
       for(const c of lane){
         if(advanced.has(c.id)){front=c.p;continue;}
         const limit=Math.min(STOP,front-GAP),distance=Math.max(0,(limit-c.p)*40);
-        const crossingAllowed=limit===STOP&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.incident(key)?1.8:CROSS_SPEED):0;
-        const target=Math.min(this.incident(key)?1.8:10,Math.max(0,Math.sqrt(exitSpeed*exitSpeed+2*BRAKE*distance)-BRAKE*dt));
+        const crossingAllowed=limit===STOP&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.roadSpeed(key)<CROSS_SPEED?this.roadSpeed(key):CROSS_SPEED):0;
+        const target=Math.min(this.roadSpeed(key),Math.max(0,Math.sqrt(exitSpeed*exitSpeed+2*BRAKE*distance)-BRAKE*dt));
         const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
         const old=c.p;c.p=Math.max(old,Math.min(limit,old+speed*dt/40));c.speed=(c.p-old)*40/dt;
         if(c.speed<1)c.wait+=dt;
