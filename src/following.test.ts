@@ -69,7 +69,7 @@ describe('model provenance in reproducible configurations',()=>{
  it('runs IDM deterministically and records its model in CSV',()=>{
   const cfg={...config,followingModel:'idm' as const},row=runCase(cfg,7,'adaptive','distance');
   expect(row).toEqual(runCase(cfg,7,'adaptive','distance'));
-  expect(experimentCsv({config:cfg,rows:[row]})).toContain('0.8,idm,');
+  expect(experimentCsv({config:cfg,rows:[row]})).toContain('0.9,idm,');
   expect(experimentCsv({config:cfg,rows:[row]})).toContain('following_model');
  });
  it('rejects unknown model names in scenes and experiments',()=>{

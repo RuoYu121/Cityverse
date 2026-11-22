@@ -104,7 +104,7 @@ export class Simulation {
   }
   private signalsStep(dt:number){
     const counts=this.occupancy();
-    for(let i=0;i<25;i++){
+    for(let i=0;i<this.signals.length;i++){
       const s=this.signals[i];
       if(s.yellow>0){s.yellow=Math.max(0,s.yellow-dt);if(s.yellow<EPS){s.yellow=0;s.clearance=2;}continue;}
       if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;}}continue;}
@@ -141,7 +141,7 @@ export class Simulation {
   }
   private arrivals(){
     while(this.nextSpawn<=this.time+EPS&&this.nextSpawn<this.demandUntil-EPS){
-      const start=Math.floor(this.random()*25);let end=Math.floor(this.random()*24);if(end>=start)end++;
+      const start=Math.floor(this.random()*nodes.length);let end=Math.floor(this.random()*(nodes.length-1));if(end>=start)end++;
       const demand={id:this.demands.length,at:this.nextSpawn,start,end};this.demands.push(demand);
       this.pending.push({...demand,path:astar(start,end,this.planningWeights())});this.nextSpawn+=this.scenario==='normal'?.75:.28;
     }

@@ -1,4 +1,5 @@
 import {nodes,edges,lanePoint,STOP} from './simulation';
+import {CITY_HALF_EXTENT,ROAD_LENGTH,streetCoordinates} from './network';
 
 export type Kind='box'|'stone'|'glass'|'glow'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number};
@@ -142,33 +143,67 @@ function garden(x:number,z:number,index:number){
  for(const dx of [-12,12])for(const dz of [-12,12])tree(x+dx,z+dz,.8,index);
 }
 
-// Keep the exact simulation graph coordinates and 9 m street width.
-stone(0,-2.2,0,206,4.4,206,'#243a40');stone(0,-.35,0,204,.55,204,'#52635e');
-box(0,.01,0,200,.12,200,'#6e7d72');
-for(const side of [-1,1]){glow(side*102.1,-1.2,0,.12,.11,198,'#69bbaa');glow(0,-1.2,side*102.1,198,.11,.12,'#69bbaa');}
-for(const axis of [-80,-40,0,40,80]){
- box(axis,.12,0,9,.14,196,'#34474b');box(0,.12,axis,196,.14,9,'#34474b');
- for(const side of [-1,1]){box(axis+side*4.2,.205,0,.07,.025,194,'#a7b6ae');box(0,.205,axis+side*4.2,194,.025,.07,'#a7b6ae');}
- for(let k=-94;k<96;k+=4.5){if(Math.abs(k/40-Math.round(k/40))<.16)continue;box(axis,.21,k,.1,.02,2.2,'#c4bb93');box(k,.21,axis,2.2,.02,.1,'#c4bb93');}
+function residential(x:number,z:number,variant:number){
+ for(const side of [-1,1]){
+  const bx=x+side*6,h=side===1?16:21,bz=z-3;
+  stone(bx,.8+h/2,bz,9,h,16,variant%2?'#c4c5b0':'#cdd0bd');
+  for(let y=3;y<h;y+=3){
+   for(const front of [-1,1]){glass(bx,y,bz+front*8.03,7,1.8,.08,'#5c8e92');stone(bx,y-.95,bz+front*8.7,9,.22,1.6,C.light);box(bx,y-.3,bz+front*9.4,8.6,.7,.09,C.steel);}
+  }
+  roofGarden(bx,bz,h+1,7,13);
+ }
+ box(x,.85,z+10,23,.1,6,C.path);planter(x,z+10,5,3);tree(x,z+10,.9,1);bench(x-8,z+11);bench(x+8,z+11);
 }
-for(let i=0;i<16;i++){
- const x=i%4*40-60,z=Math.floor(i/4)*40-60,district=(x>0?1:0)+(z>0?2:0);
+function campus(x:number,z:number){
+ stone(x-8,4.8,z-2,7,8,22,C.light);stone(x+4,4.8,z-9,17,8,8,C.stone);
+ for(const y of [3,6]){glass(x-4.45,y,z-2,.1,1.5,19);glass(x+4,y,z-4.95,15,1.5,.1);}
+ solar(x+3,9.2,z-9,12,4);box(x+3,.85,z+5,16,.12,14,C.path);pergola(x+5,z+5,9,7);
+ planter(x+11,z+11,3,3);tree(x+11,z+11,.9,1);tree(x-12,z+11,.9,2);bench(x+3,z+11);
+}
+function woodland(x:number,z:number,variant:number){
+ box(x,.8,z,28,.12,28,'#6f906f');box(x,.9,z,3,.12,28,C.path);box(x,.9,z,28,.12,3,C.path);
+ for(const dx of [-9,-5,6,10])for(const dz of [-9,8])tree(x+dx,z+dz,.8+(Math.abs(dx+dz+variant)%3)*.12,variant+dx);
+ if(variant%2)pergola(x+7,z,8,5);else{planter(x,z,4,4);tree(x,z,1,1);}
+ bench(x-6,z+2);bench(x+5,z-2);
+}
+
+// Expanded 7 x 7 junction graph: 6 x 6 blocks at the original 40 m spacing.
+const span=CITY_HALF_EXTENT*2,roadReach=CITY_HALF_EXTENT-5;
+stone(0,-2.2,0,span,4.4,span,'#243a40');stone(0,-.35,0,span-2,.55,span-2,'#52635e');
+box(0,.01,0,span-6,.12,span-6,'#6e7d72');
+for(const side of [-1,1]){glow(side*(CITY_HALF_EXTENT-.9),-1.2,0,.12,.11,span-8,'#69bbaa');glow(0,-1.2,side*(CITY_HALF_EXTENT-.9),span-8,.11,.12,'#69bbaa');}
+for(const axis of streetCoordinates){
+ box(axis,.12,0,9,.14,roadReach*2,'#34474b');box(0,.12,axis,roadReach*2,.14,9,'#34474b');
+ for(const side of [-1,1]){box(axis+side*4.2,.205,0,.07,.025,roadReach*2-2,'#a7b6ae');box(0,.205,axis+side*4.2,roadReach*2-2,.025,.07,'#a7b6ae');}
+ for(let k=-roadReach+4;k<roadReach-2;k+=4.5){if(Math.abs(k/ROAD_LENGTH-Math.round(k/ROAD_LENGTH))<.16)continue;box(axis,.21,k,.1,.02,2.2,'#c4bb93');box(k,.21,axis,2.2,.02,.1,'#c4bb93');}
+}
+const blocksAcross=streetCoordinates.length-1;
+for(let i=0;i<blocksAcross*blocksAcross;i++){
+ const x=streetCoordinates[i%blocksAcross]+ROAD_LENGTH/2,z=streetCoordinates[Math.floor(i/blocksAcross)]+ROAD_LENGTH/2,district=(x>0?1:0)+(z>0?2:0),core=Math.abs(x)<80&&Math.abs(z)<80,oldIndex=(x+60)/40+(z+60)/40*4,corner=Math.abs(x)===100&&Math.abs(z)===100;
  stone(x,.4,z,31,.55,31,C.edge);box(x,.7,z,29.8,.08,29.8,district===3?'#718f73':C.paving);
  for(const off of [-14.7,14.7]){box(x+off,.78,z,.12,.03,29.5,C.light);box(x,.78,z+off,29.5,.03,.12,C.light);}
- if(district===0)business(x,z,i);
- else if(district===1){if(i===2)hospital(x,z);else if(i===3)civic(x,z);else if(i===6)transit(x,z);else museum(x,z);}
- else if(district===2)industry(x,z,i);
+ if(!core){
+  if(corner)woodland(x,z,i);
+  else if(district===0){if(i%3===0)business(x,z,0);else residential(x,z,i);}
+  else if(district===1)campus(x,z);
+  else if(district===2)industry(x,z,i%2?12:8);
+  else if(i%2)woodland(x,z,i);else lake(x,z,15);
+ }
+ else if(district===0)business(x,z,oldIndex);
+ else if(district===1){if(oldIndex===2)hospital(x,z);else if(oldIndex===3)civic(x,z);else if(oldIndex===6)transit(x,z);else museum(x,z);}
+ else if(district===2)industry(x,z,oldIndex);
  else{
   for(const dz of [-12,12])box(x,.8,z+dz,27,.1,1.5,C.path);
   for(const dx of [-12,12])box(x+dx,.8,z,1.5,.1,27,C.path);
-  if(i===10||i===15)lake(x,z,i);else garden(x,z,i);
+  if(oldIndex===10||oldIndex===15)lake(x,z,oldIndex);else garden(x,z,oldIndex);
  }
  for(const [dx,dz] of [[-14,-11],[14,11]])lamp(x+dx,z+dz);
 }
 // Finished outer promenade; no extra simulated roads.
 for(const side of [-1,1]){
- box(side*91,.3,0,9,.3,193,'#8b9c8b');box(0,.3,side*91,193,.3,9,'#8b9c8b');
- for(let pos=-89;pos<=89;pos+=11){if(Math.abs(pos/40-Math.round(pos/40))<.16)continue;tree(side*91,pos,.85,Math.round(pos));tree(pos,side*91,.85,Math.round(pos+1));}
+ const promenade=CITY_HALF_EXTENT-12;
+ box(side*promenade,.3,0,9,.3,span-13,'#8b9c8b');box(0,.3,side*promenade,span-13,.3,9,'#8b9c8b');
+ for(let pos=-promenade+2;pos<=promenade-2;pos+=11){if(Math.abs(pos/ROAD_LENGTH-Math.round(pos/ROAD_LENGTH))<.16)continue;tree(side*promenade,pos,.85,Math.round(pos));tree(pos,side*promenade,.85,Math.round(pos+1));}
 }
 for(const e of edges){
  const p=lanePoint(e.from,e.to,STOP),a=nodes[e.from],b=nodes[e.to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40,angle=Math.atan2(dx,dz);

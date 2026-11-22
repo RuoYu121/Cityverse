@@ -1,5 +1,7 @@
 # IDM 跟车模型接入与对照记录
 
+此记录中的 18 次实验及 CSV 使用扩建前的 25 路口网络（schema 0.8）。当前城市已扩为 49 路口（`grid7-v1`，schema 0.9），下面的数字作为历史记录保留；不能直接用作扩建后网络的对照结果。当前配置、运行及 CSV 字段说明见项目 README。
+
 ## 来源与实现边界
 
 课程参考清单中的 [movsim/traffic-simulation-de](https://github.com/movsim/traffic-simulation-de) 提供了交通仿真的模型参考。此次依据作者公开的 [IDM 模型说明](https://traffic-simulation.de/info/info_IDM.html) 独立实现方程，没有复制该仓库的 GPL 源码，也没有引入其运行依赖。该演示项目实际使用的 ACC 变体与本项目接入的基本 IDM 应区分。
