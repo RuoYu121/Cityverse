@@ -1,61 +1,181 @@
 import {nodes,edges,lanePoint,STOP} from './simulation';
-export type Kind='box'|'glow'|'cylinder'|'cone'|'sphere';
-export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number};
-export const districtModels:Record<Kind,Part[]>={box:[],glow:[],cylinder:[],cone:[],sphere:[]};
-function add(kind:Kind,p:Part['p'],s:Part['s'],color:string,ry=0){districtModels[kind].push({p,s,color,ry});}
-const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:string,ry=0)=>add('box',[x,y,z],[w,h,d],c,ry);
-const glow=(x:number,y:number,z:number,w:number,h:number,d:number,c:string)=>add('glow',[x,y,z],[w,h,d],c);
-function tree(x:number,z:number,size=1){add('cylinder',[x,1.25*size,z],[.28*size,2.5*size,.28*size],'#695c48');add('sphere',[x,3*size,z],[1.6*size,2*size,1.6*size],'#3d876e');add('sphere',[x-.7*size,3.3*size,z+.3],[1.2*size,1.4*size,1.2*size],'#6da486');}
-function bench(x:number,z:number){box(x,.8,z,3,.25,.9,'#c19464');box(x,1.35,z+.4,3,.8,.15,'#b48656');for(const dx of [-1,1])box(x+dx,.4,z,.2,.8,.6,'#35464a');}
-function lamp(x:number,z:number){box(x,2.8,z,.16,5.6,.16,'#657e83');box(x+.6,5.55,z,1.4,.15,.25,'#849a9c');glow(x+.9,5.43,z,.8,.12,.35,'#d6f5e1');}
-function tower(x:number,z:number,w:number,d:number,h:number,tint:string){
- box(x,1.4,z,w+2,2.8,d+2,'#a7b8b8');box(x,h/2+2.8,z,w,h,d,tint);box(x,h+3,z,w+.5,.45,d+.5,'#abc7c9');
- for(let y=5;y<h+2;y+=3.1){box(x,y,z,w+.15,.16,d+.15,'#a6c4c9');for(let k=-w/2+.8;k<w/2;k+=1.9){if((Math.round(y+k*3)&3)===0){glow(x+k,y+1,z+d/2+.03,1.05,1.3,.06,'#b9d7ba');}else box(x+k,y+1,z+d/2+.02,1.05,1.3,.04,'#73a7b4');}for(let k=-d/2+.8;k<d/2;k+=1.9)box(x+w/2+.03,y+1,z+k,.06,1.3,1.05,'#79a9b7');}
- for(const dx of [-w/2,w/2])for(const dz of [-d/2,d/2])box(x+dx,h/2+2.8,z+dz,.3,h,.3,'#c1d1d1');
- box(x,h+4,z,w*.35,2,d*.35,'#738d96');box(x,1.8,z+d/2+1.2,w*.5,2.1,.3,'#397885');
+
+export type Kind='box'|'stone'|'glass'|'glow'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
+export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number};
+export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],glow:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],water:[],canopy:[],arch:[]};
+const C={stone:'#d4d2bf',light:'#ebe6d4',edge:'#b7bbaf',glass:'#397f8c',steel:'#4b656a',paving:'#8d9c92',path:'#c3b69b',gold:'#b79a64',wood:'#ab8963'};
+function add(kind:Kind,x:number,y:number,z:number,w:number,h:number,d:number,color:string,ry=0,rx=0,rz=0){districtModels[kind].push({p:[x,y,z],s:[w,h,d],color,ry,rx,rz});}
+const box=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.stone,ry=0)=>add('box',x,y,z,w,h,d,c,ry);
+const stone=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.stone,ry=0)=>add('stone',x,y,z,w,h,d,c,ry);
+const glass=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.glass,ry=0)=>add('glass',x,y,z,w,h,d,c,ry);
+const glow=(x:number,y:number,z:number,w:number,h:number,d:number,c='#ffdba4',ry=0)=>add('glow',x,y,z,w,h,d,c,ry);
+const cylinder=(x:number,y:number,z:number,r:number,h:number,c=C.stone)=>add('cylinder',x,y,z,r,h,r,c);
+function tree(x:number,z:number,size=1,variant=0){
+ cylinder(x,1.4*size+.7,z,.2*size,2.8*size,'#74634f');
+ if(variant%3===0){add('cone',x,3.2*size+.7,z,1.55*size,4.2*size,1.55*size,'#477968');add('cone',x,4.5*size+.7,z,1.05*size,3*size,1.05*size,'#5d9074');}
+ else {add('sphere',x,3.2*size+.7,z,1.65*size,2.05*size,1.5*size,variant%2?'#7b9b78':'#4d876d');add('sphere',x-.6*size,4.1*size,z+.4*size,1.25*size,1.4*size,1.2*size,'#92aa80');}
 }
-// Plinth and the fixed traffic road network remain aligned to the simulation's coordinates.
-box(0,-2.3,0,206,4,206,'#1a303b');box(0,-.2,0,202,.3,202,'#253c43');
-for(const x of [-101,101])glow(x,-1,0,.25,.2,202,'#489f9d');for(const z of [-101,101])glow(0,-1,z,202,.2,.25,'#489f9d');
-for(const p of [-80,-40,0,40,80]){box(p,.02,0,9,.12,196,'#26333b');box(0,.02,p,196,.12,9,'#26333b');for(let k=-94;k<96;k+=5){if(Math.abs(k/40-Math.round(k/40))<.16)continue;box(p,.1,k,.12,.025,2.4,'#c2bb8a');box(k,.1,p,2.4,.025,.12,'#c2bb8a');}}
+function planter(x:number,z:number,w=3,d=3){stone(x,.85,z,w,.65,d,C.edge);box(x,1.2,z,w-.4,.1,d-.4,'#435f4e');}
+function bench(x:number,z:number,ry=0){stone(x,.92,z,3.5,.5,.8,C.wood,ry);box(x,1.45,z+.28,3.5,.65,.14,C.wood,ry);}
+function lamp(x:number,z:number,ry=0){box(x,3.3,z,.13,5.6,.13,C.steel);box(x,6.1,z,1.2,.12,.4,C.steel,ry);glow(x,6,z,1,.08,.3,'#ffe2ad',ry);}
+function pergola(x:number,z:number,w=9,d=7){for(const dx of [-w/2+.4,w/2-.4])for(const dz of [-d/2+.4,d/2-.4])box(x+dx,2.5,z+dz,.22,3.8,.22,C.wood);for(let dx=-w/2;dx<=w/2;dx+=1.15)box(x+dx,4.5,z,.27,.35,d,C.wood);}
+function solar(x:number,y:number,z:number,w=10,d=3){add('glass',x,y,z,w,.18,d,'#284f68',0,.14);for(let dx=-w/2;dx<=w/2;dx+=2)box(x+dx,y+.16,z,.06,.05,d,'#9eb7b7');}
+function parking(x:number,z:number,spaces=5){box(x,.7,z,spaces*2.1,.08,4.7,'#4f6264');for(let i=0;i<=spaces;i++)box(x-spaces*1.05+i*2.1,.75,z,.07,.025,4.2,'#bcc5b9');}
+function roofGarden(x:number,z:number,y:number,w:number,d:number){box(x,y,z,w,.25,d,'#7c956f');for(const dx of [-w/2,w/2])box(x+dx,y+.4,z,.18,.65,d+.4,C.light);for(const dz of [-d/2,d/2])box(x,y+.4,z+dz,w+.4,.65,.18,C.light);}
+
+/** Four-sided facade shared by the varied business district buildings. */
+function office(x:number,z:number,w:number,d:number,h:number,base=1.2,tint=C.glass){
+ glass(x,base+h/2,z,w,h,d,tint);
+ for(let yy=base+2;yy<base+h;yy+=3.1){
+  box(x,yy,z,w+.22,.13,d+.22,C.edge);
+  for(let k=0;k<Math.floor(w/2);k++)if((k+Math.round(yy))%5===0){const dx=-w/2+1+k*2;for(const side of [-1,1])glow(x+dx,yy+1,z+side*(d/2+.04),1.15,1.45,.035,'#f1d8a7');}
+  for(let k=0;k<Math.floor(d/2);k++)if((k+Math.round(yy))%6===0){const dz=-d/2+1+k*2;for(const side of [-1,1])glow(x+side*(w/2+.04),yy+1,z+dz,.035,1.45,1.15,'#f1d8a7');}
+ }
+ for(let dx=-w/2;dx<=w/2+.01;dx+=2.3)for(const side of [-1,1])box(x+dx,base+h/2,z+side*d/2,.12,h,.18,C.light);
+ for(let dz=-d/2;dz<=d/2+.01;dz+=2.3)for(const side of [-1,1])box(x+side*w/2,base+h/2,z+dz,.18,h,.12,C.light);
+ stone(x,base+h+.15,z,w+.5,.45,d+.5,C.light);
+ stone(x,base+h+1,z,w*.34,1.5,d*.36,C.steel);
+ for(const dx of [-w/2,w/2])for(const dz of [-d/2,d/2])box(x+dx,base+h/2,z+dz,.3,h,.3,C.light);
+}
+function storefront(x:number,z:number,w:number,d:number){
+ stone(x,2.3,z,w,3.5,d,C.stone);glass(x,2.2,z+d/2+.02,w-.7,2.6,.1,'#497e82');
+ for(let dx=-w/2+.5;dx<w/2;dx+=2.4)box(x+dx,2.2,z+d/2+.12,.12,2.8,.2,C.light);
+ stone(x,3.9,z+d/2+.6,w+.4,.23,1.4,C.gold);glow(x,3.65,z+d/2+.95,w*.55,.17,.06);
+}
+function curvedOffice(x:number,z:number){
+ add('glassCylinder',x,16.8,z,5.2,31,6.8,'#457f8e');
+ for(let y=3;y<33;y+=3.1){
+  add('cylinder',x,y,z,5.35,.16,6.95,C.edge);
+  for(let i=0;i<12;i++)if((i+Math.round(y))%4===0){const angle=i/12*Math.PI*2;glow(x+Math.cos(angle)*5.24,y+1,z+Math.sin(angle)*6.84,1.1,1.5,.04,'#f1d8a7',Math.PI/2-angle);}
+ }
+ for(let i=0;i<16;i++){const angle=i/16*Math.PI*2;box(x+Math.cos(angle)*5.25,16.8,z+Math.sin(angle)*6.85,.14,31,.14,C.light);}
+ add('cylinder',x,32.6,z,5.5,.5,7.1,C.light);add('glassCylinder',x,33.8,z,3.8,2,4.8,'#6b9a9c');add('cylinder',x,35,z,4,.35,5,C.light);
+}
+function business(x:number,z:number,index:number){
+ if(index===5){
+  // Landmark: two unequal towers joined entirely inside their own city block.
+  storefront(x,z+8,25,8);office(x-6.7,z-2,9,12,49,4.2);office(x+6.5,z-4,8,10,38,4.2,'#568d94');
+  glass(x,24,z-3,5,3.4,5,'#669eaa');box(x,22.2,z-3,5.2,.35,5.2,C.light);
+  roofGarden(x,z+8,4.2,23,6);for(const dx of [-9,9])tree(x+dx,z+8,.65,1);
+  cylinder(x-6.7,55,z-2,.16,4,C.steel);glow(x-6.7,57.1,z-2,.3,.3,.3,'#ffa575');
+ }else if(index===0){
+  storefront(x,z+7,24,9);office(x-4,z-3,14,14,20,4.2,'#528b8e');office(x-4,z-3,10,10,9,24.6,'#3e7682');
+  roofGarden(x+9,z-1,4.3,4,12);pergola(x+8,z+8,5,5);
+ }else if(index===1){
+  curvedOffice(x-7,z-4);office(x+5,z-7,12,9,19,1.1,'#749b9a');storefront(x+3,z+8,17,8);
+  roofGarden(x+5,z-7,20.6,10,7);box(x+4,.8,z,16,.15,4,C.path);
+ }else{
+  office(x-8,z-3,8,19,21,1.1,'#6c9497');office(x+3,z-9,14,7,15,1.1,'#467e8d');
+  storefront(x+4,z+9,17,7);planter(x+5,z,9,6);tree(x+5,z,.95,1);bench(x+5,z+4);
+ }
+ for(const dx of [-12,12]){planter(x+dx,z+12,2,2);tree(x+dx,z+12,.7,index);}
+}
+function hospital(x:number,z:number){
+ stone(x,5.9,z-4,22,10.5,12,C.light);office(x-6,z-4,7,11,12,11.2,'#6b9399');
+ glass(x,6,z+2.05,20,7.5,.12,'#8daead');for(let dx=-10;dx<=10;dx+=2.5)box(x+dx,6,z+2.2,.18,8,.3,C.light);
+ stone(x,2.6,z+7,25,4.1,8,C.stone);glass(x,2.4,z+11.05,20,2.6,.12);stone(x,4.7,z+11,11,.35,4,C.light);
+ for(const dx of [-5,5])cylinder(x+dx,2.6,z+12,.16,3.7,C.steel);
+ glow(x+6,8,z+2.4,1,3.7,.1,'#f28f79');glow(x+6,8,z+2.45,3.7,1,.1,'#f28f79');
+ cylinder(x+5,11.35,z-4,4.7,.2,'#5a7d79');box(x+5,11.49,z-4,4,.05,.6,C.light);for(const dx of [-1.7,1.7])box(x+5+dx,11.49,z-4,.6,.05,3.5,C.light);
+ parking(x-6,z+13,4);tree(x+12,z-11,.8,1);
+}
+function civic(x:number,z:number){
+ for(let i=0;i<3;i++)stone(x,.75+i*.23,z+9,26-i*1.2,.25,7-i*.6,C.light);
+ stone(x,5,z-2,23,8,14,C.stone);glass(x,4.8,z+5.1,20,5.7,.1,'#4e737b');
+ for(let dx=-10;dx<=10;dx+=4)cylinder(x+dx,4.7,z+6,.42,6.6,C.light);
+ stone(x,8.7,z-1,26,.7,18,C.light);cylinder(x,10.8,z-2,6,3.6,C.light);
+ add('sphere',x,12.4,z-2,5.5,3.1,5.5,'#7fa0a0');cylinder(x,15.7,z-2,.25,1.3,C.gold);
+ for(const dx of [-11,11]){planter(x+dx,z+12,3,3);tree(x+dx,z+12,.9,1);}
+}
+function transit(x:number,z:number){
+ stone(x,.85,z,25,.55,24,C.light);
+ add('canopy',x,3.5,z-4,12,6,17,'#699c9f');
+ for(const dx of [-12,12])for(let dz=-11;dz<=3;dz+=3.5)cylinder(x+dx,2.3,z+dz,.16,3,C.steel);
+ for(let dz=-11;dz<=3;dz+=3.5)add('arch',x,3.54,z+dz,12,6,4,C.light);
+ glass(x,2.6,z+4.55,22,3.1,.12,'#4f7d83');box(x,1.1,z+8,24,.13,5,'#657b7b');
+ for(const dx of [-8,0,8]){stone(x+dx,3.6,z+10,6,.25,3,C.light);for(const off of [-2.5,2.5])cylinder(x+dx+off,2.2,z+10,.12,2.9,C.steel);bench(x+dx,z+10);}
+ for(const dx of [-13,13])tree(x+dx,z-12,.8,2);
+}
+function museum(x:number,z:number){
+ cylinder(x,1,z,12,.5,C.light);add('glassCylinder',x,4,z,10,6,10,'#589098');cylinder(x,7.2,z,12,.6,C.light);
+ for(let i=0;i<22;i++){const angle=i/22*Math.PI*2;box(x+Math.sin(angle)*10.2,4,z+Math.cos(angle)*10.2,.23,6.1,.35,C.gold,angle);}
+ cylinder(x,8,z,8.8,1.1,C.stone);roofGarden(x,z,8.65,10,7);
+ box(x,1,z+12,7,.2,6,C.path);for(const dx of [-11,11]){tree(x+dx,z+11,.9,1);bench(x+dx,z+7);}
+}
+function industry(x:number,z:number,index:number){
+ if(index===9){
+  office(x-7,z-3,9,18,16,1.1,'#5c9098');office(x+5,z-8,13,8,10,1.1,'#729d9e');
+  glass(x,8,z-7,5,2.6,4,'#8bafaf');roofGarden(x+5,z-8,11.6,10,6);parking(x+5,z+8,5);tree(x-9,z+10,.8,1);
+ }else{
+  stone(x-1,4.3,z-3,23,7.2,17,'#aeb7ac');
+  for(const dz of [-9,-3,3]){add('stone',x-1,8.15,z+dz,23,.4,5.6,'#c7cabb',0,.12);solar(x-3,8.8,z+dz,14,3.4);}
+  for(const dx of [-8,-1,6]){box(x+dx,2.6,z+5.6,4.2,3.6,.15,C.steel);for(let yy=1.2;yy<4;yy+=.55)box(x+dx,yy,z+5.72,4,.06,.1,'#9caea7');stone(x+dx,.9,z+6.5,5,.5,2,C.edge);}
+  for(const dx of [8,11]){cylinder(x+dx,9.5,z-7,1.05,3.6,'#a0b7b6');cylinder(x+dx,11.35,z-7,1.2,.25,C.steel);}
+  for(let j=0;j<3;j++){const dx=-8+j*7;box(x+dx,1.7,z+11,5.7,2,2.8,['#a87e59','#68858e','#b29b70'][j]);for(let k=-2;k<=2;k++)box(x+dx+k,1.7,z+12.43,.06,1.8,.08,'#c0b49b');}
+  if(index===12){for(const dx of [-8,-3]){cylinder(x+dx,10.1,z-7,1.7,3.8,'#c4c7b6');add('sphere',x+dx,12,z-7,1.7,.55,1.7,C.light);}}
+  else stone(x-8,10,z-6,4,3,5,C.steel);
+ }
+ tree(x+12,z+12,.85,0);tree(x-12,z-12,.85,0);
+}
+function lake(x:number,z:number,index:number){
+ add('water',x-1,.94,z-2,9,.14,7,'#438e99');add('cylinder',x-1,.79,z-2,9.7,.18,7.7,'#b4b69b');
+ if(index===10){
+  stone(x,1.6,z-2,2.8,.35,19,C.wood);for(const dx of [-1.5,1.5]){box(x+dx,2.3,z-2,.1,.1,19,C.light);for(let dz=-10;dz<=6;dz+=3)box(x+dx,1.95,z-2+dz,.08,.7,.08,C.light);}
+  for(let i=0;i<4;i++)add('cylinder',x+8,.95+i*.3,z+8,4.8-i*.7,.3,3.8-i*.5,'#c0bca2');
+ }else{
+  add('canopy',x+5,2,z+6,5.7,4,8,'#6a9799');stone(x+5,1,z+6,12,.6,9,C.light);for(const dx of [-.5,10.5])cylinder(x+dx,1.6,z+6,.18,1.4,C.steel);
+ }
+ for(const [dx,dz] of [[-11,-10],[10,-11],[-11,9],[11,11]])tree(x+dx,z+dz,1,index+dx);
+}
+function garden(x:number,z:number,index:number){
+ if(index===11){
+  stone(x,1,z,22,.4,18,C.light);add('canopy',x,1.4,z-2,9,6.5,14,'#7faeaa');
+  for(let dz=-8;dz<=4;dz+=3)add('arch',x,1.45,z+dz,9,6.5,4,C.light);
+  for(const dx of [-5,5])for(const dz of [-5,0])tree(x+dx,z+dz,.65,1);
+  box(x,.9,z+10,24,.1,2.4,C.path);bench(x-6,z+11);bench(x+6,z+11);
+ }else{
+  box(x-3,.85,z-2,14,.08,20,'#57887f');for(const dx of [-10,4])box(x+dx,.91,z-2,.09,.02,19,'#d2ceab');for(const dz of [-11,7])box(x-3,.91,z+dz,14,.02,.09,'#d2ceab');
+  add('cylinder',x-3,.92,z-2,2.7,.02,2.7,'#a0b29a');box(x-3,.94,z-2,.09,.02,19,'#d2ceab');
+  for(const dz of [-9,5]){box(x-3,2.5,z+dz,.15,3.2,.15,C.steel);box(x-3,4.1,z+dz,2,.12,.9,C.light);}
+  pergola(x+9,z,6,12);for(const dz of [-10,10])tree(x+10,z+dz,1.1,1);
+ }
+ for(const dx of [-12,12])for(const dz of [-12,12])tree(x+dx,z+dz,.8,index);
+}
+
+// Keep the exact simulation graph coordinates and 9 m street width.
+stone(0,-2.2,0,206,4.4,206,'#243a40');stone(0,-.35,0,204,.55,204,'#52635e');
+box(0,.01,0,200,.12,200,'#6e7d72');
+for(const side of [-1,1]){glow(side*102.1,-1.2,0,.12,.11,198,'#69bbaa');glow(0,-1.2,side*102.1,198,.11,.12,'#69bbaa');}
+for(const axis of [-80,-40,0,40,80]){
+ box(axis,.12,0,9,.14,196,'#34474b');box(0,.12,axis,196,.14,9,'#34474b');
+ for(const side of [-1,1]){box(axis+side*4.2,.205,0,.07,.025,194,'#a7b6ae');box(0,.205,axis+side*4.2,194,.025,.07,'#a7b6ae');}
+ for(let k=-94;k<96;k+=4.5){if(Math.abs(k/40-Math.round(k/40))<.16)continue;box(axis,.21,k,.1,.02,2.2,'#c4bb93');box(k,.21,axis,2.2,.02,.1,'#c4bb93');}
+}
 for(let i=0;i<16;i++){
  const x=i%4*40-60,z=Math.floor(i/4)*40-60,district=(x>0?1:0)+(z>0?2:0);
- box(x,.3,z,31,.5,31,'#60716d');box(x,.58,z,28,.15,28,district===3?'#4c7660':'#53686a');
- for(const dx of [-15,15])for(const dz of [-15,15]){lamp(x+dx,z+dz);}
- if(district===0){
-  const h=18+(i*7)%18;tower(x-6,z-5,10,12,h,'#397c92');tower(x+7,z+3,8,10,h+7,'#528b9b');
-  box(x-5,.75,z+10,13,.18,6,'#a5aaa0');bench(x-7,z+11);tree(x-12,z+10,.85);tree(x+11,z-11,.9);
-  if(i===5){add('cylinder',[x+7,h+14,z+3],[.15,7,.15],'#a9c4c6');glow(x+7,h+17.5,z+3,.6,.6,.6,'#f9b687');}
- }else if(district===1){
-  if(i===2||i===3){
-   box(x,5.5,z-3,20,10,13,'#c2ccbf');box(x,11,z-3,21,1,14,'#557985');box(x,2.4,z+6,24,4,5,'#9badac');
-   for(const yy of [3,6,9])for(let dx=-8;dx<=8;dx+=3)box(x+dx,yy,z+3.55,1.8,1.4,.1,'#458398');
-   box(x,1.9,z+8.6,5,2.5,.12,'#3c7180');box(x,4.7,z+8,8,.4,4,'#dce2d3');
-   if(i===2){glow(x,8.4,z+3.7,1.2,4,.16,'#f09c87');glow(x,8.4,z+3.8,4,1.2,.16,'#f09c87');box(x,11.6,z-3,7,.2,7,'#718d85');box(x,11.75,z-3,4,.1,.6,'#d1dcc9');for(const dx of [-1.7,1.7])box(x+dx,11.75,z-3,.6,.1,4,'#d1dcc9');}
-   else {for(const dx of [-8,-4,0,4,8])add('cylinder',[x+dx,3,z+8],[.35,5,.35],'#d7d9c7');}
-  }else{
-   box(x,4,z-7,24,7,9,'#b9bdac');box(x,7.7,z-7,25,.5,10,'#73969c');for(let dx=-10;dx<=10;dx+=2.5)box(x+dx,4.3,z-2.4,1.4,2.5,.1,'#4b8295');
-   add('cylinder',[x,.9,z+6],[6,.5,6],'#bec4b4');add('cylinder',[x,1.2,z+6],[5,.3,5],'#4d9fbb');add('cylinder',[x,1.8,z+6],[1.4,1.2,1.4],'#b3cccd');add('cone',[x,3,z+6],[.7,2,.7],'#9bdae0');bench(x-9,z+9);bench(x+9,z+9);
-  }
-  tree(x-12,z+12,.85);tree(x+12,z+12,.85);
- }else if(district===2){
-  box(x,4.5,z-3,23,8,17,'#9aaca9');box(x,8.65,z-3,24,.45,18,'#c3c6b8');
-  for(const dz of [-8,-3,2]){box(x-3,9,z+dz,13,.4,3.2,'#2e526b');for(let dx=-9;dx<4;dx+=2)box(x+dx,9.23,z+dz,.1,.06,3.2,'#6b98a8');}
-  for(const dx of [-8,-2,4]){box(x+dx,2.5,z+5.6,4,4,.15,'#526b76');for(let y=1;y<4;y+=.65)box(x+dx,y,z+5.75,3.8,.08,.1,'#81979b');}
-  for(const dx of [7,10]){add('cylinder',[x+dx,10,z-7],[1.1,3,1.1],'#9caeb0');add('cylinder',[x+dx,11.6,z-7],[1.3,.25,1.3],'#546f78');}
-  for(let j=0;j<3;j++){box(x-8+j*7,1.4,z+11,5.4,1.6,2.5,['#ae815c','#6b8d9a','#b99a63'][j]);for(let k=-2;k<=2;k++)box(x-8+j*7+k,1.4,z+12.3,.08,1.5,.1,'#d3bb90');}
- }else{
-  box(x,.7,z,27,.2,27,'#4f7b5c');for(const dz of [-11,11])box(x,.85,z+dz,25,.1,1.6,'#bdba95');for(const dx of [-11,11])box(x+dx,.85,z,1.6,.1,25,'#bdba95');
-  if(i===10||i===15){add('sphere',[x,1,z-1],[7,.35,5],'#78bcbf');add('sphere',[x,1.08,z-1],[6.4,.3,4.5],'#327e9a');box(x,1.5,z-1,2.2,.4,12,'#bd986c');for(const dx of [-1.2,1.2]){box(x+dx,2.1,z-1,.12,.12,12,'#bfc8b3');for(const dz of [-6,-3,0,3,6])box(x+dx,1.9,z-1+dz,.1,1,.1,'#c8c9ac');}}
-  else{box(x,1,z,10,.6,10,'#a2afa0');for(const dx of [-4,4])for(const dz of [-4,4])box(x+dx,3,z+dz,.25,4,.25,'#b4a58a');for(let dx=-5;dx<=5;dx+=1.5)box(x+dx,5,z,.45,.4,11,'#aa8e69');}
-  for(const [dx,dz] of [[-8,-8],[8,-8],[-8,8],[8,8],[-13,0],[13,0]])tree(x+dx,z+dz,.85+(i%3)*.15);
-  bench(x-6,z+10);bench(x+6,z-10);
+ stone(x,.4,z,31,.55,31,C.edge);box(x,.7,z,29.8,.08,29.8,district===3?'#718f73':C.paving);
+ for(const off of [-14.7,14.7]){box(x+off,.78,z,.12,.03,29.5,C.light);box(x,.78,z+off,29.5,.03,.12,C.light);}
+ if(district===0)business(x,z,i);
+ else if(district===1){if(i===2)hospital(x,z);else if(i===3)civic(x,z);else if(i===6)transit(x,z);else museum(x,z);}
+ else if(district===2)industry(x,z,i);
+ else{
+  for(const dz of [-12,12])box(x,.8,z+dz,27,.1,1.5,C.path);
+  for(const dx of [-12,12])box(x+dx,.8,z,1.5,.1,27,C.path);
+  if(i===10||i===15)lake(x,z,i);else garden(x,z,i);
  }
+ for(const [dx,dz] of [[-14,-11],[14,11]])lamp(x+dx,z+dz);
+}
+// Finished outer promenade; no extra simulated roads.
+for(const side of [-1,1]){
+ box(side*91,.3,0,9,.3,193,'#8b9c8b');box(0,.3,side*91,193,.3,9,'#8b9c8b');
+ for(let pos=-89;pos<=89;pos+=11){if(Math.abs(pos/40-Math.round(pos/40))<.16)continue;tree(side*91,pos,.85,Math.round(pos));tree(pos,side*91,.85,Math.round(pos+1));}
 }
 for(const e of edges){
  const p=lanePoint(e.from,e.to,STOP),a=nodes[e.from],b=nodes[e.to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40,angle=Math.atan2(dx,dz);
- box(p.x,.13,p.z,3,.04,.25,'#d4d7c7',angle);
- // Zebra bars sit inside the intersection; visual only, no simulated pedestrians.
- for(let j=-1;j<=1;j++)box(p.x+dx*1.5-dz*j,.14,p.z+dz*1.5+dx*j,.5,.04,1.3,'#bec6bd',angle);
- const sx=p.x-dz*2.7,sz=p.z+dx*2.7;box(sx,1.8,sz,.16,3.6,.16,'#819499');box(sx,3.7,sz,.6,1.65,.45,'#172b34',angle);
+ const mid=lanePoint(e.from,e.to,.5);
+ box(mid.x,.235,mid.z,.12,.025,1.7,'#c1cdc1',angle);
+ for(const side of [-1,1])box(mid.x+side*.27*Math.cos(angle)+.65*dx,.235,mid.z-side*.27*Math.sin(angle)+.65*dz,.12,.025,.85,'#c1cdc1',angle-side*Math.PI/4);
+ box(p.x,.235,p.z,3,.035,.25,'#dbe0c9',angle);
+ for(let j=-1;j<=1;j++)box(p.x+dx*1.5-dz*j,.24,p.z+dz*1.5+dx*j,.5,.035,1.3,'#d4dccc',angle);
+ const sx=p.x-dz*2.7,sz=p.z+dx*2.7;box(sx,1.8,sz,.16,3.6,.16,C.steel);box(sx,3.7,sz,.6,1.65,.45,'#1b3038',angle);
 }
