@@ -68,8 +68,9 @@ export class Simulation {
   occupancy(){const counts:Record<string,number>={};for(const c of this.cars){const key=c.crossing?.outKey??this.key(c);counts[key]=(counts[key]??0)+1;}return counts;}
   weights(){return this.planningWeights(true);}
   replanCar(c:Car,weights:Record<string,number>){
-    const upcoming=c.path[c.leg+2],forced=upcoming!==undefined&&this.roadClosed(`${c.path[c.leg+1]}-${upcoming}`);
-    if((this.routing!=='dynamic'&&!forced)||c.crossing||c.p<.65||(!forced&&(this.time-(c.lastRouteCheck??-Infinity)<3||this.time-(c.lastReroute??-Infinity)<12)))return false;
+    const from=c.path[c.leg],to=c.path[c.leg+1],approach=Math.max(entryProgress(from,to),stopProgress(from,to)-8/road(from,to).length);
+    const upcoming=c.path[c.leg+2],forced=upcoming!==undefined&&this.roadClosed(`${to}-${upcoming}`);
+    if((this.routing!=='dynamic'&&!forced)||c.crossing||c.p<approach||(!forced&&(this.time-(c.lastRouteCheck??-Infinity)<3||this.time-(c.lastReroute??-Infinity)<12)))return false;
     c.lastRouteCheck=this.time;
     const old=c.path.slice(c.leg+1),goal=c.path[c.path.length-1];if(old.length<2)return false;
     // Exclude visited nodes so a reroute cannot introduce a U-turn or route cycle.

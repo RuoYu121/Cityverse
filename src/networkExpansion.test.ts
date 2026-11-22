@@ -56,4 +56,9 @@ describe('asymmetric city network',()=>{
   const config:ExperimentConfig={networkVersion:NETWORK_VERSION,scenario:'normal',seeds:[7],demandSeconds:10,drainSeconds:5},row=runCase(config,7,'fixed','distance'),csv=experimentCsv({config,rows:[row]});expect(csv).toContain(',organic-v1,');expect(csv).toContain('0.10,');
   expect(()=>validateExperiment({...config,networkVersion:'other' as never})).toThrow();
  });
+ it('reroutes at a short approach whose stop line is before the old 0.65 threshold',()=>{
+  const sim=new Simulation('normal','fixed',7,'distance'),p=stopProgress(8,13),car:Car={id:0,path:[8,13,14],leg:0,p,speed:0,wait:0,born:0,entryWait:0};
+  expect(p).toBeLessThan(.65);sim.addEvent({key:'13-14',type:'closure',start:0,duration:60,speed:12});
+  expect(sim.replanCar(car,sim.planningWeights())).toBe(true);expect(car.path.slice(0,2)).toEqual([8,13]);expect(car.path[2]).not.toBe(14);expect(car.path.at(-1)).toBe(14);expect(car.p).toBe(p);
+ });
 });
