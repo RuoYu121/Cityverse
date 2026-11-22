@@ -2,9 +2,9 @@ import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
 import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
 import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
 
-export type Kind='box'|'stone'|'glass'|'glow'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
+export type Kind='box'|'stone'|'glass'|'glow'|'lamp'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
-export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],glow:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],water:[],canopy:[],arch:[]};
+export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],glow:[],lamp:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],water:[],canopy:[],arch:[]};
 export const citySurfaces=surfaces.slice();
 export const buildingFootprints:Array<{parcelId:number;points:{x:number;z:number}[]}>=[];
 const C={stone:'#d4d2bf',light:'#ebe6d4',edge:'#b7bbaf',glass:'#397f8c',steel:'#4b656a',paving:'#8d9c92',path:'#c3b69b',gold:'#b79a64',wood:'#ab8963'};
@@ -21,7 +21,7 @@ function tree(x:number,z:number,size=1,variant=0){
 }
 function planter(x:number,z:number,w=3,d=3){stone(x,.85,z,w,.65,d,C.edge);box(x,1.2,z,w-.4,.1,d-.4,'#435f4e');}
 function bench(x:number,z:number,ry=0){stone(x,.92,z,3.5,.5,.8,C.wood,ry);box(x,1.45,z+.28,3.5,.65,.14,C.wood,ry);}
-function lamp(x:number,z:number,ry=0){box(x,3.3,z,.13,5.6,.13,C.steel);box(x,6.1,z,1.2,.12,.4,C.steel,ry);glow(x,6,z,1,.08,.3,'#ffe2ad',ry);}
+function lamp(x:number,z:number,ry=0){box(x,3.3,z,.13,5.6,.13,C.steel);box(x,6.1,z,1.2,.12,.4,C.steel,ry);add('lamp',x,6,z,1,.08,.3,'#ffe2ad',ry);}
 function pergola(x:number,z:number,w=9,d=7){for(const dx of [-w/2+.4,w/2-.4])for(const dz of [-d/2+.4,d/2-.4])box(x+dx,2.5,z+dz,.22,3.8,.22,C.wood);for(let dx=-w/2;dx<=w/2;dx+=1.15)box(x+dx,4.5,z,.27,.35,d,C.wood);}
 function solar(x:number,y:number,z:number,w=10,d=3){add('glass',x,y,z,w,.18,d,'#284f68',0,.14);for(let dx=-w/2;dx<=w/2;dx+=2)box(x+dx,y+.16,z,.06,.05,d,'#9eb7b7');}
 function parking(x:number,z:number,spaces=5){box(x,.7,z,spaces*2.1,.08,4.7,'#4f6264');for(let i=0;i<=spaces;i++)box(x-spaces*1.05+i*2.1,.75,z,.07,.025,4.2,'#bcc5b9');}

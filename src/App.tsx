@@ -11,7 +11,7 @@ const scenarioLabels:Record<Scenario,string>={normal:'日常交通',peak:'早晚
 export default function App(){
  const state=useCity(),{sim,running,rate,selected,route}=state;const m=sim.metrics(),signal=sim.signals[selected],q=sim.queues(selected);
  const [start,setStart]=useState(25),[end,setEnd]=useState(nodes.length-1),[routeTime,setRouteTime]=useState<number|null>(null);
- useEffect(()=>{const id=setInterval(()=>{const s=useCity.getState();if(s.running){for(let i=0;i<s.rate;i++)s.sim.step(.1);s.tick();}},100);return()=>clearInterval(id);},[]);
+ useEffect(()=>{let previous=performance.now();const id=setInterval(()=>{const now=performance.now(),seconds=(now-previous)/1000;previous=now;const s=useCity.getState();if(s.running){s.advanceDay(seconds);for(let i=0;i<s.rate;i++)s.sim.step(.1);s.tick();}},100);return()=>clearInterval(id);},[]);
  function plan(){useCity.setState({route:astar(start,end,sim.planningWeights())});setRouteTime(sim.time);}
  const phase=signal.clearance>0?'全红清空':signal.yellow>0?'黄灯':signal.axis===0?'A 组绿灯':'B 组绿灯';
  return <div className="app clean-app">
