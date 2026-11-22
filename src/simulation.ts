@@ -1,5 +1,7 @@
 import {activeEvent,validateEvent,type EventSpec,type EventRecord} from './trafficEvents';
 import {astar, nodes, edges} from './network';
+import {IDM,idmAcceleration,integrateMotion,type FollowingModel} from './following';
+export type {FollowingModel} from './following';
 export {astar, nodes, edges, names} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
 export type Mode = 'fixed' | 'adaptive';
@@ -43,6 +45,7 @@ export function carPose(car:Car){
   return {...p,angle:Math.atan2(dx,dz)};
 }
 export class Simulation {
+  followingModel:FollowingModel='idm';
   adaptiveRule:AdaptiveRule='capacity';
   routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
@@ -159,16 +162,30 @@ export class Simulation {
     for(const c of this.cars)this.replanCar(c,routeWeights);
     const lanes=new Map<string,Car[]>();for(const c of this.cars){if(c.crossing)continue;const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     const requests:Car[]=[];
-    for(const [key,lane] of lanes){lane.sort((a,b)=>b.p-a.p||a.id-b.id);let front=Infinity;
+    for(const [key,lane] of lanes){lane.sort((a,b)=>b.p-a.p||a.id-b.id);let front=Infinity,leader:{p:number;speed:number}|undefined;
       for(const c of lane){
-        if(advanced.has(c.id)){front=c.p;continue;}
+        // Read the leader at the beginning of the step, independent of update order.
+        const previous={p:c.p,speed:c.speed};
+        if(advanced.has(c.id)){front=c.p;leader=previous;continue;}
         const limit=Math.min(STOP,front-GAP),distance=Math.max(0,(limit-c.p)*40);
         const crossingAllowed=limit===STOP&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.roadSpeed(key)<CROSS_SPEED?this.roadSpeed(key):CROSS_SPEED):0;
         const target=Math.min(this.roadSpeed(key),Math.max(0,Math.sqrt(exitSpeed*exitSpeed+2*BRAKE*distance)-BRAKE*dt));
-        const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
-        const old=c.p;c.p=Math.max(old,Math.min(limit,old+speed*dt/40));c.speed=(c.p-old)*40/dt;
+        const old=c.p;
+        if(this.followingModel==='idm'){
+          let acceleration=idmAcceleration(c.speed,this.roadSpeed(key),leader?(leader.p-c.p)*40-IDM.length:Infinity,leader?.speed??0);
+          // STOP denotes a vehicle centre; offset the virtual obstacle so its
+          // equilibrium centre coincides with STOP. Green removes the obstacle.
+          if(!this.canCross(c))acceleration=Math.min(acceleration,idmAcceleration(c.speed,this.roadSpeed(key),(STOP-c.p)*40+IDM.minGap,0));
+          const motion=integrateMotion(c.speed,Math.max(-IDM.emergencyBrake,Math.min(IDM.acceleration,acceleration)),dt);
+          // Keep the existing discrete safety envelope for signals and junctions.
+          const travel=Math.max(0,Math.min(motion.distance,distance,target*dt));
+          c.p=old+travel/40;c.speed=travel+EPS<motion.distance?travel/dt:motion.speed;
+        }else{
+          const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
+          c.p=Math.max(old,Math.min(limit,old+speed*dt/40));c.speed=(c.p-old)*40/dt;
+        }
         if(c.speed<1)c.wait+=dt;
-        front=c.p;if(c.p>=STOP-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
+        front=c.p;leader=previous;if(c.p>=STOP-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
       }
     }
     // Local stop-line wait provides deterministic fairness, including for turning traffic.

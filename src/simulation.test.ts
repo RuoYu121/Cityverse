@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {astar,Simulation,compare,edges,ENTRY,STOP,GAP,carPose,makeCrossing,compatible,movement,type Car} from './simulation';
 const car=(id:number,path:number[],p=STOP):Car=>({id,path,leg:0,p,speed:0,wait:0,born:0,entryWait:0});
-function isolated(){const s=new Simulation();s.nextSpawn=9999;return s;}
+function isolated(){const s=new Simulation();s.followingModel='baseline';s.nextSpawn=9999;return s;}
 function run(s:Simulation,seconds:number){for(let i=0;i<Math.round(seconds*10);i++)s.step(.1);}
 describe('A* routes',()=>{
  it('finds shortest paths and the zero-length route',()=>{expect(astar(0,24)).toHaveLength(9);expect(astar(12,12)).toEqual([12]);});
