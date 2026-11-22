@@ -1,10 +1,10 @@
 import {describe,it,expect} from 'vitest';
 import {IDM,idmAcceleration,integrateMotion} from './following';
-import {Simulation,ENTRY,STOP,GAP,edges,compatible,type Car} from './simulation';
+import {Simulation,edges,compatible,entryProgress,stopProgress,type Car} from './simulation';
 import {runCase,experimentCsv,validateConfig as validateExperiment,type ExperimentConfig} from './experiments';
 import {validateConfig as validateScene,type EventConfig} from './trafficEvents';
 
-const car=(id:number,path:number[],p=ENTRY,speed=0):Car=>({id,path,leg:0,p,speed,wait:0,born:0,entryWait:0});
+const car=(id:number,path:number[],p=entryProgress(path[0],path[1]),speed=0):Car=>({id,path,leg:0,p,speed,wait:0,born:0,entryWait:0});
 function isolated(){const sim=new Simulation('normal','fixed',7,'distance');sim.nextSpawn=9999;for(const s of sim.signals)s.elapsed=-100;return sim;}
 function run(sim:Simulation,seconds:number){for(let i=0;i<seconds*10;i++)sim.step(.1);}
 
@@ -29,18 +29,18 @@ describe('IDM equations and integration',()=>{
 describe('IDM with city safety constraints',()=>{
  it('waits at red, then starts and completes the trip after green',()=>{
   const sim=isolated();sim.signals[1].axis=1;sim.cars=[car(1,[0,1],.65,5)];
-  run(sim,6);expect(sim.cars).toHaveLength(1);expect(sim.cars[0].p).toBeLessThanOrEqual(STOP);expect(sim.cars[0].speed).toBeLessThan(.15);expect(sim.cars[0].crossing).toBeUndefined();
+  run(sim,6);expect(sim.cars).toHaveLength(1);expect(sim.cars[0].p).toBeLessThanOrEqual(stopProgress(0,1));expect(sim.cars[0].speed).toBeLessThan(.15);expect(sim.cars[0].crossing).toBeUndefined();
   sim.signals[1].axis=0;run(sim,5);expect(sim.completed).toBe(1);
  });
  it('holds behind a blocked exit and resumes after the exit is released',()=>{
   const sim=isolated();sim.signals[1].axis=0;sim.signals[2].axis=1;
-  const head=car(1,[0,1,2],.7,3);sim.cars=[head,car(2,[1,2],ENTRY)];
+  const head=car(1,[0,1,2],.7,3);sim.cars=[head,car(2,[1,2],entryProgress(1,2))];
   // Keep the exit physically blocked while testing the approach to the junction.
-  for(let i=0;i<60;i++){const blocker=sim.cars.find(c=>c.id===2)!;blocker.p=ENTRY;blocker.speed=0;sim.step(.1);expect(head.crossing).toBeUndefined();expect(head.p).toBeLessThanOrEqual(STOP);}
-  sim.cars=sim.cars.filter(c=>c.id!==2);run(sim,4);expect(head.leg).toBe(1);
+  for(let i=0;i<60;i++){const blocker=sim.cars.find(c=>c.id===2)!;blocker.p=entryProgress(1,2);blocker.speed=0;sim.step(.1);expect(head.crossing).toBeUndefined();expect(head.p).toBeLessThanOrEqual(stopProgress(0,1));}
+  sim.cars=sim.cars.filter(c=>c.id!==2);run(sim,10);expect(head.leg).toBe(1);
  });
  it('honors a speed event and never moves backwards',()=>{
-  const sim=isolated();sim.signals[1].axis=0;sim.cars=[car(1,[0,1],ENTRY,6)];
+  const sim=isolated();sim.signals[1].axis=0;sim.cars=[car(1,[0,1],entryProgress(0,1),6)];
   sim.addEvent({key:'0-1',type:'speed',start:0,duration:10,speed:9});
   for(let i=0;i<30;i++){const c=sim.cars[0],p=c.p;sim.step(.1);expect(c.p).toBeGreaterThanOrEqual(p);expect(c.speed).toBeLessThanOrEqual(2.5+1e-8);}
  });
@@ -51,7 +51,7 @@ describe('IDM with city safety constraints',()=>{
   for(let i=0;i<900;i++){
    sim.step(.1);const m=sim.metrics();expect(m.generated).toBe(m.completed+m.count+m.pending);
    for(const c of sim.cars){expect(Number.isFinite(c.speed)).toBe(true);expect(c.speed).toBeGreaterThanOrEqual(0);}
-   for(const e of edges){const lane=sim.cars.filter(c=>!c.crossing&&sim.key(c)===e.key).sort((a,b)=>a.p-b.p);for(let j=1;j<lane.length;j++)expect(lane[j].p-lane[j-1].p).toBeGreaterThanOrEqual(GAP-1e-8);}
+   for(const e of edges){const lane=sim.cars.filter(c=>!c.crossing&&sim.key(c)===e.key).sort((a,b)=>a.p-b.p);for(let j=1;j<lane.length;j++)expect((lane[j].p-lane[j-1].p)*e.length).toBeGreaterThanOrEqual(5-1e-6);}
    const crossing=sim.cars.filter(c=>c.crossing);for(let a=0;a<crossing.length;a++)for(let b=a+1;b<crossing.length;b++)if(crossing[a].crossing!.node===crossing[b].crossing!.node)expect(compatible(crossing[a],crossing[b])).toBe(true);
   }
   expect(sim.completed).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ describe('model provenance in reproducible configurations',()=>{
  it('runs IDM deterministically and records its model in CSV',()=>{
   const cfg={...config,followingModel:'idm' as const},row=runCase(cfg,7,'adaptive','distance');
   expect(row).toEqual(runCase(cfg,7,'adaptive','distance'));
-  expect(experimentCsv({config:cfg,rows:[row]})).toContain('0.9,idm,');
+  expect(experimentCsv({config:cfg,rows:[row]})).toContain('0.10,idm,');
   expect(experimentCsv({config:cfg,rows:[row]})).toContain('following_model');
  });
  it('rejects unknown model names in scenes and experiments',()=>{

@@ -1,9 +1,12 @@
-import {nodes,edges,lanePoint,STOP} from './simulation';
-import {CITY_HALF_EXTENT,ROAD_LENGTH,streetCoordinates} from './network';
+import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
+import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
+import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
 
 export type Kind='box'|'stone'|'glass'|'glow'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
-export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number};
+export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
 export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],glow:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],water:[],canopy:[],arch:[]};
+export const citySurfaces=surfaces.slice();
+export const buildingFootprints:Array<{parcelId:number;points:{x:number;z:number}[]}>=[];
 const C={stone:'#d4d2bf',light:'#ebe6d4',edge:'#b7bbaf',glass:'#397f8c',steel:'#4b656a',paving:'#8d9c92',path:'#c3b69b',gold:'#b79a64',wood:'#ab8963'};
 function add(kind:Kind,x:number,y:number,z:number,w:number,h:number,d:number,color:string,ry=0,rx=0,rz=0){districtModels[kind].push({p:[x,y,z],s:[w,h,d],color,ry,rx,rz});}
 const box=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.stone,ry=0)=>add('box',x,y,z,w,h,d,c,ry);
@@ -167,50 +170,81 @@ function woodland(x:number,z:number,variant:number){
  bench(x-6,z+2);bench(x+5,z-2);
 }
 
-// Expanded 7 x 7 junction graph: 6 x 6 blocks at the original 40 m spacing.
-const span=CITY_HALF_EXTENT*2,roadReach=CITY_HALF_EXTENT-5;
-stone(0,-2.2,0,span,4.4,span,'#243a40');stone(0,-.35,0,span-2,.55,span-2,'#52635e');
-box(0,.01,0,span-6,.12,span-6,'#6e7d72');
-for(const side of [-1,1]){glow(side*(CITY_HALF_EXTENT-.9),-1.2,0,.12,.11,span-8,'#69bbaa');glow(0,-1.2,side*(CITY_HALF_EXTENT-.9),span-8,.11,.12,'#69bbaa');}
-for(const axis of streetCoordinates){
- box(axis,.12,0,9,.14,roadReach*2,'#34474b');box(0,.12,axis,roadReach*2,.14,9,'#34474b');
- for(const side of [-1,1]){box(axis+side*4.2,.205,0,.07,.025,roadReach*2-2,'#a7b6ae');box(0,.205,axis+side*4.2,roadReach*2-2,.025,.07,'#a7b6ae');}
- for(let k=-roadReach+4;k<roadReach-2;k+=4.5){if(Math.abs(k/ROAD_LENGTH-Math.round(k/ROAD_LENGTH))<.16)continue;box(axis,.21,k,.1,.02,2.2,'#c4bb93');box(k,.21,axis,2.2,.02,.1,'#c4bb93');}
+type District='landmark'|'business'|'residential'|'hospital'|'civic'|'transit'|'museum'|'industry'|'campus'|'garden'|'park';
+const assigned=new Map<number,District>();
+for(const [kind,x,z] of [['landmark',-22,-20],['hospital',65,-53],['civic',88,-83],['transit',24,-18],['museum',63,23],['garden',43,96]] as const){
+ const candidate=parcels.filter(p=>!assigned.has(p.id)&&p.site&&Math.min(p.site.width,p.site.depth)>(kind==='landmark'?21:16)).sort((a,b)=>Math.hypot(a.center.x-x,a.center.z-z)-Math.hypot(b.center.x-x,b.center.z-z))[0];
+ if(candidate)assigned.set(candidate.id,kind);
 }
-const blocksAcross=streetCoordinates.length-1;
-for(let i=0;i<blocksAcross*blocksAcross;i++){
- const x=streetCoordinates[i%blocksAcross]+ROAD_LENGTH/2,z=streetCoordinates[Math.floor(i/blocksAcross)]+ROAD_LENGTH/2,district=(x>0?1:0)+(z>0?2:0),core=Math.abs(x)<80&&Math.abs(z)<80,oldIndex=(x+60)/40+(z+60)/40*4,corner=Math.abs(x)===100&&Math.abs(z)===100;
- stone(x,.4,z,31,.55,31,C.edge);box(x,.7,z,29.8,.08,29.8,district===3?'#718f73':C.paving);
- for(const off of [-14.7,14.7]){box(x+off,.78,z,.12,.03,29.5,C.light);box(x,.78,z+off,29.5,.03,.12,C.light);}
- if(!core){
-  if(corner)woodland(x,z,i);
-  else if(district===0){if(i%3===0)business(x,z,0);else residential(x,z,i);}
-  else if(district===1)campus(x,z);
-  else if(district===2)industry(x,z,i%2?12:8);
-  else if(i%2)woodland(x,z,i);else lake(x,z,15);
+export const districtSites=parcels.map(p=>{
+ const kind=assigned.get(p.id)??((p.area<1050||!p.site||Math.min(p.site.width,p.site.depth)<12)?'park':p.center.x>38&&p.center.z>30?'park':p.center.x<-25&&p.center.z>25?'industry':p.center.z<-25&&p.center.x>10?'campus':p.center.x<-25&&p.center.z<-50?'residential':'business');
+ return {parcel:p,kind};
+});
+function placeDistrict(kind:District,site:FittedSite,index:number){
+ const scale=Math.min(1.15,site.width/32,site.depth/32);if(scale<.35)return;
+ const starts=Object.fromEntries(Object.entries(districtModels).map(([key,value])=>[key,value.length])) as Record<Kind,number>;
+ if(kind==='landmark')business(0,0,5);else if(kind==='business')business(0,0,[0,1,4][index%3]);
+ else if(kind==='residential')residential(0,0,index);else if(kind==='hospital')hospital(0,0);else if(kind==='civic')civic(0,0);
+ else if(kind==='transit')transit(0,0);else if(kind==='museum')museum(0,0);else if(kind==='industry')industry(0,0,index%2?12:8);
+ else if(kind==='campus')campus(0,0);else if(kind==='garden')garden(0,0,11);else woodland(0,0,index);
+ const c=Math.cos(site.angle),s=Math.sin(site.angle),height=Math.max(.62,Math.sqrt(scale));
+ for(const key of Object.keys(districtModels) as Kind[])for(let i=starts[key];i<districtModels[key].length;i++){
+  const p=districtModels[key][i],x=p.p[0]*scale,z=p.p[2]*scale;
+  p.p=[site.x+x*c-z*s,p.p[1]*height+.1,site.z+x*s+z*c];p.s=[p.s[0]*scale,p.s[1]*height,p.s[2]*scale];p.yaw=-site.angle;
  }
- else if(district===0)business(x,z,oldIndex);
- else if(district===1){if(oldIndex===2)hospital(x,z);else if(oldIndex===3)civic(x,z);else if(oldIndex===6)transit(x,z);else museum(x,z);}
- else if(district===2)industry(x,z,oldIndex);
- else{
-  for(const dz of [-12,12])box(x,.8,z+dz,27,.1,1.5,C.path);
-  for(const dx of [-12,12])box(x+dx,.8,z,1.5,.1,27,C.path);
-  if(oldIndex===10||oldIndex===15)lake(x,z,oldIndex);else garden(x,z,oldIndex);
+}
+function line(a:{x:number;z:number},b:{x:number;z:number},width:number,height:number,y:number,color:string,kind:'box'|'glow'='box'){
+ const length=Math.hypot(b.x-a.x,b.z-a.z);add(kind,(a.x+b.x)/2,y,(a.z+b.z)/2,width,height,length,color,Math.atan2(b.x-a.x,b.z-a.z));
+}
+function square(x:number,z:number,side:number,angle:number){const c=Math.cos(angle),s=Math.sin(angle);return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dz])=>({x:x+(dx*c-dz*s)*side/2,z:z+(dx*s+dz*c)*side/2}));}
+function separated(a:{x:number;z:number}[],b:{x:number;z:number}[],gap=3){return !a.some(v=>pointInPolygon(v,b))&&!b.some(v=>pointInPolygon(v,a))&&a.every((v,i)=>b.every((w,j)=>segmentDistance(v,a[(i+1)%4],w,b[(j+1)%4])>gap));}
+for(const {parcel:p,kind} of districtSites){
+ if(p.curb.length)citySurfaces.push({points:p.curb,top:.48,depth:.35,color:'#b7b9a4',kind:'paving'});
+ if(p.interior.length)citySurfaces.push({points:p.interior,top:.6,depth:.14,color:kind==='park'||kind==='garden'?'#76936e':'#91a091',kind:kind==='park'||kind==='garden'?'grass':'paving'});
+ if(p.site)placeDistrict(kind,p.site,p.id);
+ const occupied=p.site?[square(p.site.x,p.site.z,Math.min(1.15,p.site.width/32,p.site.depth/32)*32,p.site.angle)]:[];
+ if(p.site&&Math.min(p.site.width,p.site.depth)>=11.2)buildingFootprints.push({parcelId:p.id,points:occupied[0]});
+ if(p.interior.length){
+  const minX=Math.min(...p.interior.map(v=>v.x)),maxX=Math.max(...p.interior.map(v=>v.x)),minZ=Math.min(...p.interior.map(v=>v.z)),maxZ=Math.max(...p.interior.map(v=>v.z)),angle=p.site?.angle??0;
+  let count=0;
+  if(!['park','garden'].includes(kind)&&p.area>2200)for(let x=minX+9;x<maxX-8&&count<4;x+=12)for(let z=minZ+9;z<maxZ-8&&count<4;z+=12){
+   const side=14,corners=square(x,z,side,angle);
+   if(corners.every(v=>pointInPolygon(v,p.interior))&&!corners.some((v,i)=>p.interior.some((w,j)=>segmentsCross(v,corners[(i+1)%4],w,p.interior[(j+1)%p.interior.length])))&&occupied.every(o=>separated(corners,o))){
+    placeDistrict(kind==='industry'?'industry':kind==='campus'||kind==='hospital'||kind==='civic'?'campus':'business',{x,z,width:side,depth:side,angle,corners},p.id+count+1);occupied.push(corners);buildingFootprints.push({parcelId:p.id,points:corners});count++;
+   }
+  }
+  for(let x=minX+4;x<maxX-2;x+=8)for(let z=minZ+4;z<maxZ-2;z+=8){const point={x,z};if((Math.round(x+z)+p.id)%3!==0||!pointInPolygon(point,p.interior)||!roadClear(point,2)||occupied.some(o=>pointInPolygon(point,o)||o.some((v,i)=>segmentDistance(point,point,v,o[(i+1)%4])<3)))continue;if(kind!=='park'&&kind!=='garden')planter(x,z,2.8,2.8);tree(x,z,.7+(p.id%3)*.08,p.id+Math.round(x));}
  }
- for(const [dx,dz] of [[-14,-11],[14,11]])lamp(x+dx,z+dz);
+ // Soft planting at the unused tips of larger, nonrectangular parcels.
+ for(let j=0;j<p.interior.length;j++){const v=p.interior[j],point={x:p.center.x+(v.x-p.center.x)*.78,z:p.center.z+(v.z-p.center.z)*.78};if((kind==='park'||!p.site)&&roadClear(point,1.6)&&pointInPolygon(point,p.interior))tree(point.x,point.z,.8,j+p.id);}
 }
-// Finished outer promenade; no extra simulated roads.
-for(const side of [-1,1]){
- const promenade=CITY_HALF_EXTENT-12;
- box(side*promenade,.3,0,9,.3,span-13,'#8b9c8b');box(0,.3,side*promenade,span-13,.3,9,'#8b9c8b');
- for(let pos=-promenade+2;pos<=promenade-2;pos+=11){if(Math.abs(pos/ROAD_LENGTH-Math.round(pos/ROAD_LENGTH))<.16)continue;tree(side*promenade,pos,.85,Math.round(pos));tree(pos,side*promenade,.85,Math.round(pos+1));}
+for(let i=0;i<terrainOutline.length;i++){
+ const a=terrainOutline[i],b=terrainOutline[(i+1)%terrainOutline.length];line(a,b,.12,.12,-1.1,'#62afad','glow');
 }
+// Roads, paint, crossings and signal posts all use the same geometric graph.
+for(const e of edges.filter(e=>e.from<e.to)){
+ const a=nodes[e.from],b=nodes[e.to],angle=Math.atan2(e.dx,e.dz);
+ box((a.x+b.x)/2,.13,(a.z+b.z)/2,9,.18,e.length,'#34474b',angle);
+ const start=junctionRadii[e.from]+1,end=e.length-junctionRadii[e.to]-1;
+ for(const side of [-1,1])line({x:a.x+e.dx*start-e.dz*side*4.2,z:a.z+e.dz*start+e.dx*side*4.2},{x:a.x+e.dx*end-e.dz*side*4.2,z:a.z+e.dz*end+e.dx*side*4.2},.08,.025,.235,'#b9c5b4');
+ for(let distance=start+2;distance<end-1;distance+=5)box(a.x+e.dx*distance,.235,a.z+e.dz*distance,.1,.025,2.2,'#c4bb93',angle);
+ const mid={x:(a.x+b.x)/2-e.dz*6,z:(a.z+b.z)/2+e.dx*6};
+ if(roadClear(mid,.3))lamp(mid.x,mid.z,angle);
+}
+for(const n of nodes)cylinder(n.x,.13,n.z,junctionRadii[n.id],.18,'#34474b');
 for(const e of edges){
- const p=lanePoint(e.from,e.to,STOP),a=nodes[e.from],b=nodes[e.to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40,angle=Math.atan2(dx,dz);
- const mid=lanePoint(e.from,e.to,.5);
- box(mid.x,.235,mid.z,.12,.025,1.7,'#c1cdc1',angle);
- for(const side of [-1,1])box(mid.x+side*.27*Math.cos(angle)+.65*dx,.235,mid.z-side*.27*Math.sin(angle)+.65*dz,.12,.025,.85,'#c1cdc1',angle-side*Math.PI/4);
- box(p.x,.235,p.z,3,.035,.25,'#dbe0c9',angle);
- for(let j=-1;j<=1;j++)box(p.x+dx*1.5-dz*j,.24,p.z+dz*1.5+dx*j,.5,.035,1.3,'#d4dccc',angle);
- const sx=p.x-dz*2.7,sz=p.z+dx*2.7;box(sx,1.8,sz,.16,3.6,.16,C.steel);box(sx,3.7,sz,.6,1.65,.45,'#1b3038',angle);
+ const p=lanePoint(e.from,e.to,stopProgress(e.from,e.to)),angle=Math.atan2(e.dx,e.dz),mid=lanePoint(e.from,e.to,.5);
+ if(e.length-junctionRadii[e.from]-junctionRadii[e.to]>13){
+  box(mid.x,.255,mid.z,.12,.025,1.7,'#c1cdc1',angle);
+  for(const side of [-1,1])box(mid.x+side*.27*Math.cos(angle)+.65*e.dx,.255,mid.z-side*.27*Math.sin(angle)+.65*e.dz,.12,.025,.85,'#c1cdc1',angle-side*Math.PI/4);
+ }
+ box(p.x,.255,p.z,3,.035,.25,'#dbe0c9',angle);
+ // Zebra bars remain outside the junction centre, oriented to the approach.
+ for(let j=-1;j<=1;j++)box(p.x+e.dx*1.3-e.dz*j,.26,p.z+e.dz*1.3+e.dx*j,.5,.035,1.3,'#d4dccc',angle);
+ const sx=p.x-e.dz*2.7,sz=p.z+e.dx*2.7;box(sx,1.8,sz,.16,3.6,.16,C.steel);box(sx,3.7,sz,.6,1.65,.45,'#1b3038',angle);
+}
+// A promenade follows the irregular eastern shore; planting avoids traffic lanes.
+for(let i=0;i<shoreline.length-1;i+=4){
+ const a=shoreline[i],b=shoreline[Math.min(i+4,shoreline.length-1)],length=Math.hypot(b.x-a.x,b.z-a.z),nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length,start={x:a.x+nx*6,z:a.z+nz*6},end={x:b.x+nx*6,z:b.z+nz*6};line(start,end,2.7,.12,.4,'#b5ad92');
+ const point={x:(start.x+end.x)/2+nx*3,z:(start.z+end.z)/2+nz*3};if(roadClear(point,2))tree(point.x,point.z,.85,i);
 }

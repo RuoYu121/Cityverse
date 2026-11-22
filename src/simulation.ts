@@ -1,18 +1,26 @@
 import {activeEvent,validateEvent,type EventSpec,type EventRecord} from './trafficEvents';
-import {astar, nodes, edges} from './network';
+import {astar,nodes,edges,road,lanePoint,laneAxis,entryProgress,stopProgress,gapProgress,routeCost} from './network';
+import {segmentDistance} from './geometry';
 import {IDM,idmAcceleration,integrateMotion,type FollowingModel} from './following';
 export type {FollowingModel} from './following';
-export {astar, nodes, edges, names} from './network';
+export {astar,nodes,edges,names,lanePoint,laneAxis,entryProgress,stopProgress,gapProgress,routeDistance} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
 export type Mode = 'fixed' | 'adaptive';
 export type AdaptiveRule = 'queue' | 'capacity';
 export type Routing = 'distance' | 'dynamic';
 export type JunctionMode = 'exclusive' | 'parallel';
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
-export function movement(c:Car):Movement {const a=nodes[c.path[c.leg]],b=nodes[c.path[c.leg+1]],next=c.path[c.leg+2];if(next===undefined)return 'straight';const d=nodes[next],ix=b.x-a.x,iz=b.z-a.z,ox=d.x-b.x,oz=d.z-b.z;const cross=ix*oz-iz*ox;return cross>0?'right':cross<0?'left':ix*ox+iz*oz>0?'straight':'uturn';}
-export function compatible(a:Car,b:Car):boolean {if(a.path[a.leg+1]!==b.path[b.leg+1]||movement(a)!=='straight'||movement(b)!=='straight')return false;const af=nodes[a.path[a.leg]],bf=nodes[b.path[b.leg]],n=nodes[a.path[a.leg+1]];return af.x+bf.x===2*n.x&&af.z+bf.z===2*n.z;}
+export function movement(c:Car):Movement {const next=c.path[c.leg+2];if(next===undefined)return 'straight';const a=road(c.path[c.leg],c.path[c.leg+1]),b=road(c.path[c.leg+1],next),angle=Math.atan2(a.dx*b.dz-a.dz*b.dx,a.dx*b.dx+a.dz*b.dz);return Math.abs(angle)<Math.PI/15?'straight':Math.abs(angle)>Math.PI*5/6?'uturn':angle>0?'right':'left';}
+const compatibilityCache=new Map<string,boolean>();
+export function compatible(a:Car,b:Car):boolean {
+ if(a.path[a.leg+1]!==b.path[b.leg+1]||movement(a)!=='straight'||movement(b)!=='straight')return false;
+ const ar=road(a.path[a.leg],a.path[a.leg+1]),br=road(b.path[b.leg],b.path[b.leg+1]);if(ar.dx*br.dx+ar.dz*br.dz>-.99)return false;
+ const key=[a.path.slice(a.leg,a.leg+3).join('-'),b.path.slice(b.leg,b.leg+3).join('-')].sort().join('/');const cached=compatibilityCache.get(key);if(cached!==undefined)return cached;
+ const ca=makeCrossing(a),cb=makeCrossing(b),pa=Array.from({length:13},(_,i)=>bezier(ca.points,i/12)),pb=Array.from({length:13},(_,i)=>bezier(cb.points,i/12));
+ let safe=true;for(let i=0;i<12&&safe;i++)for(let j=0;j<12;j++)if(segmentDistance(pa[i],pa[i+1],pb[j],pb[j+1])<3.1){safe=false;break;}
+ if(compatibilityCache.size>10000)compatibilityCache.clear();compatibilityCache.set(key,safe);return safe;
+}
 export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number;cause:'closure'|'improvement';oldCost:number|null;newCost:number};
-export const ENTRY = .15, STOP = .85, GAP = .125;
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = {x:number;z:number};
 export type Crossing = {node:number;outKey:string|null;distance:number;length:number;points:Point[];samples:number[]};
@@ -21,17 +29,12 @@ export type Demand = {id:number;at:number;start:number;end:number};
 type Pending = Demand & {path:number[]};
 export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string};
 export type Metrics = {time:number;count:number;speed:number;congestion:number;wait:number;completed:number;trip:number;pending:number;generated:number;totalWait:number;entryWait:number;unfinished:number;reroutes:number};
-export function lanePoint(from:number,to:number,p:number):Point {
-  const a=nodes[from],b=nodes[to],dx=(b.x-a.x)/40,dz=(b.z-a.z)/40;
-  return {x:a.x+dx*40*p-dz*1.8,z:a.z+dz*40*p+dx*1.8};
-}
 function bezier(points:Point[],t:number){const [a,b,c,d]=points,u=1-t;return {x:u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,z:u*u*u*a.z+3*u*u*t*b.z+3*u*t*t*c.z+t*t*t*d.z};}
 export function makeCrossing(car:Car):Crossing {
   const from=car.path[car.leg],node=car.path[car.leg+1],next=car.path[car.leg+2];
-  const a=lanePoint(from,node,STOP),d=next===undefined?lanePoint(from,node,1):lanePoint(node,next,ENTRY);
-  const incoming={x:(nodes[node].x-nodes[from].x)/40,z:(nodes[node].z-nodes[from].z)/40};
-  const outgoing=next===undefined?incoming:{x:(nodes[next].x-nodes[node].x)/40,z:(nodes[next].z-nodes[node].z)/40};
-  const points=[a,{x:a.x+incoming.x*5,z:a.z+incoming.z*5},{x:d.x-outgoing.x*5,z:d.z-outgoing.z*5},d];
+  const a=lanePoint(from,node,stopProgress(from,node)),d=next===undefined?lanePoint(from,node,1):lanePoint(node,next,entryProgress(node,next));
+  const incoming=road(from,node),outgoing=next===undefined?incoming:road(node,next);
+  const points=[a,{x:a.x+incoming.dx*5,z:a.z+incoming.dz*5},{x:d.x-outgoing.dx*5,z:d.z-outgoing.dz*5},d];
   const samples=[0];let prev=a;for(let i=1;i<=32;i++){const p=bezier(points,i/32);samples.push(samples[i-1]+Math.hypot(p.x-prev.x,p.z-prev.z));prev=p;}
   return {node,outKey:next===undefined?null:`${node}-${next}`,distance:0,length:samples[32],points,samples};
 }
@@ -73,30 +76,29 @@ export class Simulation {
     const blocked=new Set(c.path.slice(0,c.leg+1)),allowed={...weights};
     for(const e of edges)if(blocked.has(e.to))allowed[e.key]=Infinity;
     const next=astar(old[0],goal,allowed);if(next.length<2)return false;
-    const cost=(p:number[])=>p.slice(1).reduce((sum,to,i)=>sum+(weights[`${p[i]}-${to}`]??1),0);
-    const oldCost=cost(old),newCost=cost(next),saved=oldCost-newCost;
+    const oldCost=routeCost(old,weights),newCost=routeCost(next,weights),saved=oldCost-newCost;
     if(!forced&&(saved<2||saved/oldCost<.2))return false;
     c.path=[...c.path.slice(0,c.leg+1),...next];c.lastReroute=this.time;this.reroutes++;
     this.rerouteLog.unshift({time:this.time,carId:c.id,before:old,after:next,savedCost:Number.isFinite(saved)?saved:0,cause:forced?'closure':'improvement',oldCost:Number.isFinite(oldCost)?oldCost:null,newCost});this.rerouteLog.length=Math.min(20,this.rerouteLog.length);return true;
   }
-  queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[nodes[c.path[c.leg]].z===nodes[id].z?0:1]++;return q;}
+  queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[laneAxis(c.path[c.leg],id)]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
   serviceDemand(id:number,counts=this.occupancy()){
     const queue=[0,0],score=[0,0],blocked=[0,0],lanes=new Map<string,Car[]>();
     for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id){const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
-    const capacity=Math.floor((STOP-ENTRY)/GAP)+1;
     for(const lane of lanes.values()){
-      const head=lane.reduce((a,b)=>a.p>b.p?a:b),axis=nodes[head.path[head.leg]].z===nodes[id].z?0:1;
+      const head=lane.reduce((a,b)=>a.p>b.p?a:b),axis=laneAxis(head.path[head.leg],id);
       const n=lane.filter(c=>c.speed<1).length;queue[axis]+=n;if(!n)continue;
       const next=head.path[head.leg+2],out=next===undefined?null:`${id}-${next}`;
+      const capacity=next===undefined?1:Math.floor((stopProgress(id,next)-entryProgress(id,next))/gapProgress(id,next))+1;
       if(out&&(this.roadClosed(out)||!this.entryFree(out)||(counts[out]??0)>=capacity)){blocked[axis]+=n;continue;}
       score[axis]+=n*(out?Math.max(0,1-(counts[out]??0)/capacity):1);
     }
     return {queue,score,blocked};
   }
-  entryFree(key:string){return !this.cars.some(c=>c.crossing?c.crossing.outKey===key:this.key(c)===key&&c.p<ENTRY+GAP-EPS);}
+  entryFree(key:string){const [from,to]=key.split('-').map(Number),entry=entryProgress(from,to),gap=gapProgress(from,to);return !this.cars.some(c=>c.crossing?c.crossing.outKey===key:this.key(c)===key&&c.p<entry+gap-EPS);}
   canCross(c:Car){
-    const node=c.path[c.leg+1],s=this.signals[node],axis=nodes[c.path[c.leg]].z===nodes[node].z?0:1;
+    const node=c.path[c.leg+1],s=this.signals[node],axis=laneAxis(c.path[c.leg],node);
     const next=c.path[c.leg+2];
     const occupants=this.cars.filter(other=>other!==c&&other.crossing?.node===node);
     const safe=occupants.length===0||(this.junctionMode==='parallel'&&occupants.every(other=>compatible(c,other)));
@@ -120,7 +122,7 @@ export class Simulation {
           else if(s.elapsed>=14-EPS&&q[current]===0&&demand.score[other]>0)why='当前方向无排队';
         }else if(q[other]>q[current]+1||(s.elapsed>=14-EPS&&q[current]===0&&q[other]>0))why='对向队列优先';
       }
-      if(why){s.yellow=2;const axisName=current===0?'东西':'南北';s.reason=`${axisName}绿灯 ${s.elapsed.toFixed(1)} 秒；东西/南北队列 ${q[0]}/${q[1]}${this.mode==='adaptive'&&capacityMode?`，可服务评分 ${demand.score[0].toFixed(1)}/${demand.score[1].toFixed(1)}`:''}：${why}`;}
+      if(why){s.yellow=2;const axisName=current===0?'A 组':'B 组';s.reason=`${axisName}绿灯 ${s.elapsed.toFixed(1)} 秒；A/B 组队列 ${q[0]}/${q[1]}${this.mode==='adaptive'&&capacityMode?`，可服务评分 ${demand.score[0].toFixed(1)}/${demand.score[1].toFixed(1)}`:''}：${why}`;}
     }
   }
   private crossingsStep(dt:number){
@@ -132,7 +134,7 @@ export class Simulation {
       if(c.speed<1)c.wait+=dt;
       cross.distance=Math.min(cross.length,cross.distance+c.speed*dt);
       if(cross.distance>=cross.length-EPS){
-        if(cross.outKey){c.leg++;c.p=ENTRY;c.crossing=undefined;c.junctionWait=0;}
+        if(cross.outKey){c.leg++;c.p=entryProgress(c.path[c.leg],c.path[c.leg+1]);c.crossing=undefined;c.junctionWait=0;}
         else{done.add(c.id);this.completed++;this.completedWait+=c.wait+c.entryWait;this.completedEntryWait+=c.entryWait;this.tripTotal+=this.time-c.born;this.completedTripTimes.push(this.time-c.born);}
       }
     }
@@ -149,7 +151,7 @@ export class Simulation {
     for(const d of this.pending){if(d.path.length<2||this.roadClosed(`${d.path[0]}-${d.path[1]}`))d.path=astar(d.start,d.end,this.planningWeights());const key=`${d.path[0]}-${d.path[1]}`;
       // FIFO per departure lane; outgoing reservations also prevent spawning into a crossing vehicle.
       if(this.cars.length>=300||d.path.length<2||blocked.has(key)||!this.entryFree(key)){retained.push(d);blocked.add(key);continue;}
-      this.cars.push({id:d.id,path:d.path,leg:0,p:ENTRY,speed:0,wait:0,born:d.at,entryWait:Math.max(0,this.time-d.at)});this.serial++;
+      this.cars.push({id:d.id,path:d.path,leg:0,p:entryProgress(d.path[0],d.path[1]),speed:0,wait:0,born:d.at,entryWait:Math.max(0,this.time-d.at)});this.serial++;
     }
     this.pending=retained;
   }
@@ -163,29 +165,30 @@ export class Simulation {
     const lanes=new Map<string,Car[]>();for(const c of this.cars){if(c.crossing)continue;const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     const requests:Car[]=[];
     for(const [key,lane] of lanes){lane.sort((a,b)=>b.p-a.p||a.id-b.id);let front=Infinity,leader:{p:number;speed:number}|undefined;
+      const e=road(lane[0].path[lane[0].leg],lane[0].path[lane[0].leg+1]),stop=stopProgress(e.from,e.to),gap=gapProgress(e.from,e.to);
       for(const c of lane){
         // Read the leader at the beginning of the step, independent of update order.
         const previous={p:c.p,speed:c.speed};
         if(advanced.has(c.id)){front=c.p;leader=previous;continue;}
-        const limit=Math.min(STOP,front-GAP),distance=Math.max(0,(limit-c.p)*40);
-        const crossingAllowed=limit===STOP&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.roadSpeed(key)<CROSS_SPEED?this.roadSpeed(key):CROSS_SPEED):0;
+        const limit=Math.min(stop,front-gap),distance=Math.max(0,(limit-c.p)*e.length);
+        const crossingAllowed=limit===stop&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.roadSpeed(key)<CROSS_SPEED?this.roadSpeed(key):CROSS_SPEED):0;
         const target=Math.min(this.roadSpeed(key),Math.max(0,Math.sqrt(exitSpeed*exitSpeed+2*BRAKE*distance)-BRAKE*dt));
         const old=c.p;
         if(this.followingModel==='idm'){
-          let acceleration=idmAcceleration(c.speed,this.roadSpeed(key),leader?(leader.p-c.p)*40-IDM.length:Infinity,leader?.speed??0);
-          // STOP denotes a vehicle centre; offset the virtual obstacle so its
-          // equilibrium centre coincides with STOP. Green removes the obstacle.
-          if(!this.canCross(c))acceleration=Math.min(acceleration,idmAcceleration(c.speed,this.roadSpeed(key),(STOP-c.p)*40+IDM.minGap,0));
+          let acceleration=idmAcceleration(c.speed,this.roadSpeed(key),leader?(leader.p-c.p)*e.length-IDM.length:Infinity,leader?.speed??0);
+          // Stop progress denotes a vehicle centre; offset the virtual obstacle
+          // so its equilibrium matches the stop line. Green removes it.
+          if(!this.canCross(c))acceleration=Math.min(acceleration,idmAcceleration(c.speed,this.roadSpeed(key),(stop-c.p)*e.length+IDM.minGap,0));
           const motion=integrateMotion(c.speed,Math.max(-IDM.emergencyBrake,Math.min(IDM.acceleration,acceleration)),dt);
           // Keep the existing discrete safety envelope for signals and junctions.
           const travel=Math.max(0,Math.min(motion.distance,distance,target*dt));
-          c.p=old+travel/40;c.speed=travel+EPS<motion.distance?travel/dt:motion.speed;
+          c.p=old+travel/e.length;c.speed=travel+EPS<motion.distance?travel/dt:motion.speed;
         }else{
           const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
-          c.p=Math.max(old,Math.min(limit,old+speed*dt/40));c.speed=(c.p-old)*40/dt;
+          c.p=Math.max(old,Math.min(limit,old+speed*dt/e.length));c.speed=(c.p-old)*e.length/dt;
         }
         if(c.speed<1)c.wait+=dt;
-        front=c.p;leader=previous;if(c.p>=STOP-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
+        front=c.p;leader=previous;if(c.p>=stop-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
       }
     }
     // Local stop-line wait provides deterministic fairness, including for turning traffic.

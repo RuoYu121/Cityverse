@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,STOP,makeCrossing,carPose,type Car} from './simulation';
+import {Simulation,stopProgress,makeCrossing,carPose,type Car} from './simulation';
 import {runCase,validateConfig,stats,summaries,experimentCsv,groups,percentile95} from './experiments';
-const fixture=():Car=>({id:1,path:[11,12,13,14],leg:0,p:STOP,speed:0,wait:0,born:0,entryWait:0});
+const fixture=():Car=>({id:1,path:[11,12,13,14],leg:0,p:stopProgress(11,12),speed:0,wait:0,born:0,entryWait:0});
 describe('dynamic rerouting',()=>{
  it('reroutes around a penalized road while preserving position and destination',()=>{const s=new Simulation('incident'),c=fixture(),pose=carPose(c);expect(s.replanCar(c,s.weights())).toBe(true);expect(c.path.slice(0,2)).toEqual([11,12]);expect(c.path[2]).not.toBe(13);expect(c.path.at(-1)).toBe(14);expect(new Set(c.path).size).toBe(c.path.length);expect(carPose(c)).toEqual(pose);expect(s.reroutes).toBe(1);});
  it('respects successful-reroute cooldown and improvement threshold',()=>{const s=new Simulation('incident'),c=fixture();s.replanCar(c,s.weights());const penalty=Object.fromEntries(c.path.slice(2).map((id,i)=>[`${c.path[i+1]}-${id}`,50]));s.time=5;expect(s.replanCar(c,penalty)).toBe(false);s.time=13;expect(s.replanCar(c,penalty)).toBe(true);const another=fixture();expect(s.replanCar(another,{})).toBe(false);});

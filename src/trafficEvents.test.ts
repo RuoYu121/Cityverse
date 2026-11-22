@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,STOP,ENTRY,astar,makeCrossing,edges,type Car} from './simulation';
+import {Simulation,astar,makeCrossing,edges,stopProgress,type Car} from './simulation';
 import {activeEvent,validateConfig,validateEvent,snapshotEvents,type EventConfig} from './trafficEvents';
-const car=(id:number,path:number[],p=STOP):Car=>({id,path,leg:0,p,speed:0,wait:0,born:0,entryWait:0});
+const car=(id:number,path:number[],p=stopProgress(path[0],path[1])):Car=>({id,path,leg:0,p,speed:0,wait:0,born:0,entryWait:0});
 const run=(s:Simulation,n:number)=>{for(let i=0;i<n*10;i++)s.step(.1);};
 describe('road events',()=>{
  it('blocks entry at the junction but lets vehicles already on the road leave',()=>{const s=new Simulation('normal','fixed',1,'distance');s.nextSpawn=9999;s.signals[12].axis=0;s.signals[13].axis=0;const approaching=car(1,[11,12,13]),inside=car(2,[12,13],.5);s.cars=[approaching,inside];s.addEvent({key:'12-13',type:'closure',start:0,duration:20,speed:12});run(s,8);expect(s.cars.some(c=>c.id===2)).toBe(false);expect(s.cars.some(c=>c.id===1&&s.key(c)==='12-13')).toBe(false);expect(s.reroutes).toBeGreaterThan(0);});
