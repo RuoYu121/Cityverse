@@ -3,6 +3,7 @@ import {astar, nodes, edges} from './network';
 export {astar, nodes, edges, names} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
 export type Mode = 'fixed' | 'adaptive';
+export type AdaptiveRule = 'queue' | 'capacity';
 export type Routing = 'distance' | 'dynamic';
 export type JunctionMode = 'exclusive' | 'parallel';
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
@@ -42,6 +43,7 @@ export function carPose(car:Car){
   return {...p,angle:Math.atan2(dx,dz)};
 }
 export class Simulation {
+  adaptiveRule:AdaptiveRule='capacity';
   routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
@@ -76,6 +78,19 @@ export class Simulation {
   }
   queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[nodes[c.path[c.leg]].z===nodes[id].z?0:1]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
+  serviceDemand(id:number,counts=this.occupancy()){
+    const queue=[0,0],score=[0,0],blocked=[0,0],lanes=new Map<string,Car[]>();
+    for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id){const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
+    const capacity=Math.floor((STOP-ENTRY)/GAP)+1;
+    for(const lane of lanes.values()){
+      const head=lane.reduce((a,b)=>a.p>b.p?a:b),axis=nodes[head.path[head.leg]].z===nodes[id].z?0:1;
+      const n=lane.filter(c=>c.speed<1).length;queue[axis]+=n;if(!n)continue;
+      const next=head.path[head.leg+2],out=next===undefined?null:`${id}-${next}`;
+      if(out&&(this.roadClosed(out)||!this.entryFree(out)||(counts[out]??0)>=capacity)){blocked[axis]+=n;continue;}
+      score[axis]+=n*(out?Math.max(0,1-(counts[out]??0)/capacity):1);
+    }
+    return {queue,score,blocked};
+  }
   entryFree(key:string){return !this.cars.some(c=>c.crossing?c.crossing.outKey===key:this.key(c)===key&&c.p<ENTRY+GAP-EPS);}
   canCross(c:Car){
     const node=c.path[c.leg+1],s=this.signals[node],axis=nodes[c.path[c.leg]].z===nodes[node].z?0:1;
@@ -85,13 +100,24 @@ export class Simulation {
     return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||(!this.roadClosed(`${node}-${next}`)&&this.entryFree(`${node}-${next}`)));
   }
   private signalsStep(dt:number){
+    const counts=this.occupancy();
     for(let i=0;i<25;i++){
       const s=this.signals[i];
       if(s.yellow>0){s.yellow=Math.max(0,s.yellow-dt);if(s.yellow<EPS){s.yellow=0;s.clearance=2;}continue;}
       if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;}}continue;}
-      s.elapsed+=dt;const q=this.queues(i);
-      const change=this.mode==='fixed'?s.elapsed>=18-EPS:s.elapsed>=30-EPS||(s.elapsed>=8&&q[1-s.axis]>q[s.axis]+1)||(s.elapsed>=14&&q[s.axis]===0&&q[1-s.axis]>0);
-      if(change){s.yellow=2;const current=s.axis===0?'东西':'南北',other=s.axis===0?'南北':'东西';s.reason=this.mode==='fixed'?`${current}绿灯 ${s.elapsed.toFixed(1)} 秒，固定时长结束`:`${current}绿灯 ${s.elapsed.toFixed(1)} 秒，${current}排队 ${q[s.axis]}、${other}排队 ${q[1-s.axis]}：${s.elapsed>=30-EPS?'达到最长绿灯':q[s.axis]===0?'当前方向无排队':'对向队列较长'}`;}
+      s.elapsed+=dt;const demand=this.serviceDemand(i,counts),q=demand.queue;
+      const current=s.axis,other=1-current,capacityMode=this.adaptiveRule==='capacity';
+      let why='';
+      if(this.mode==='fixed'){if(s.elapsed>=18-EPS)why='固定时长结束';}
+      else if(s.elapsed>=30-EPS)why='达到最长绿灯，轮换服务';
+      else if(s.elapsed>=8-EPS){
+        if(capacityMode){
+          if(demand.score[current]===0&&demand.score[other]>0)why=q[current]>0?'当前队列出口受阻，对向可放行':'当前无有效排队，对向可放行';
+          else if(demand.score[other]>demand.score[current]+1)why='对向可服务队列更高';
+          else if(s.elapsed>=14-EPS&&q[current]===0&&demand.score[other]>0)why='当前方向无排队';
+        }else if(q[other]>q[current]+1||(s.elapsed>=14-EPS&&q[current]===0&&q[other]>0))why='对向队列优先';
+      }
+      if(why){s.yellow=2;const axisName=current===0?'东西':'南北';s.reason=`${axisName}绿灯 ${s.elapsed.toFixed(1)} 秒；东西/南北队列 ${q[0]}/${q[1]}${this.mode==='adaptive'&&capacityMode?`，可服务评分 ${demand.score[0].toFixed(1)}/${demand.score[1].toFixed(1)}`:''}：${why}`;}
     }
   }
   private crossingsStep(dt:number){
