@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "research": "node scripts/research.mjs",
     "sumo:export": "node scripts/export-sumo.mjs",
-    "sumo:run": "python scripts/run-sumo.py"
+    "sumo:run": "python scripts/run-sumo.py",
+    "research:junction": "node scripts/calibrate-junction.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",

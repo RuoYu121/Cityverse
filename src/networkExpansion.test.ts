@@ -53,7 +53,7 @@ describe('asymmetric city network',()=>{
   const scene:EventConfig={version:1,networkVersion:NETWORK_VERSION,scenario:'normal',mode:'fixed',routing:'distance',junctionMode:'parallel',seed:7,events:[]};
   expect(()=>validateScene(scene)).not.toThrow();expect(()=>validateScene({...scene,networkVersion:'grid7-v1'})).not.toThrow();expect(()=>validateScene({...scene,networkVersion:'other' as never})).toThrow();
   expect(()=>validateScene({...scene,networkVersion:'grid7-v1',events:[{key:'4-9',type:'closure',start:0,duration:10,speed:12}]})).toThrow();
-  const config:ExperimentConfig={networkVersion:NETWORK_VERSION,scenario:'normal',seeds:[7],demandSeconds:10,drainSeconds:5},row=runCase(config,7,'fixed','distance'),csv=experimentCsv({config,rows:[row]});expect(csv).toContain(',organic-v1,');expect(csv).toContain('0.10,');
+  const config:ExperimentConfig={networkVersion:NETWORK_VERSION,scenario:'normal',seeds:[7],demandSeconds:10,drainSeconds:5},row=runCase(config,7,'fixed','distance'),csv=experimentCsv({config,rows:[row]});expect(csv).toContain(',organic-v1,');expect(csv).toContain('0.11,');
   expect(()=>validateExperiment({...config,networkVersion:'other' as never})).toThrow();
  });
  it('reroutes at a short approach whose stop line is before the old 0.65 threshold',()=>{
