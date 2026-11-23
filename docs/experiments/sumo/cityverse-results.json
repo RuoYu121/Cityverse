@@ -1,0 +1,101 @@
+[
+  {
+    "engine": "cityverse",
+    "model": "baseline",
+    "seed": 2026,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 51.22545454545306,
+    "cityLowSpeedWait": 2259.0000000000027,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm",
+    "seed": 2026,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 52.138181818180286,
+    "cityLowSpeedWait": 2130.499999999997,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm-plus",
+    "seed": 2026,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 52.247272727271195,
+    "cityLowSpeedWait": 2105.4999999999955,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "baseline",
+    "seed": 2027,
+    "generated": 60,
+    "completed": 52,
+    "unfinished": 8,
+    "meanPlannedTrip": 54.04230769230615,
+    "cityLowSpeedWait": 2575.5999999999894,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm",
+    "seed": 2027,
+    "generated": 60,
+    "completed": 52,
+    "unfinished": 8,
+    "meanPlannedTrip": 54.95961538461381,
+    "cityLowSpeedWait": 2460.0999999999817,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm-plus",
+    "seed": 2027,
+    "generated": 60,
+    "completed": 52,
+    "unfinished": 8,
+    "meanPlannedTrip": 55.07115384615228,
+    "cityLowSpeedWait": 2439.8999999999805,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "baseline",
+    "seed": 2028,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 50.210909090907535,
+    "cityLowSpeedWait": 2263.4999999999973,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm",
+    "seed": 2028,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 51.10727272727115,
+    "cityLowSpeedWait": 2151.499999999991,
+    "maxQueue": 6
+  },
+  {
+    "engine": "cityverse",
+    "model": "idm-plus",
+    "seed": 2028,
+    "generated": 60,
+    "completed": 55,
+    "unfinished": 5,
+    "meanPlannedTrip": 51.18727272727116,
+    "cityLowSpeedWait": 2128.99999999999,
+    "maxQueue": 6
+  }
+]

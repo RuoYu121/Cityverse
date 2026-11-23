@@ -1,0 +1,68 @@
+<?xml version='1.0' encoding='utf-8'?>
+<routes>
+  <vType id="shared-idm" carFollowModel="IDM" length="3.5" minGap="1.5" tau="1.2" accel="2.5" decel="2" emergencyDecel="8" delta="4" stepping="0.1" maxSpeed="10" speedFactor="1" speedDev="0" />
+  <route id="0" edges="11-12 12-13" />
+  <route id="1" edges="13-12 12-11" />
+  <route id="2" edges="7-12 12-17" />
+  <route id="3" edges="17-12 12-7" />
+  <vehicle id="0" type="shared-idm" route="0" depart="0" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="1" type="shared-idm" route="0" depart="1.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="2" type="shared-idm" route="2" depart="3" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="3" type="shared-idm" route="2" depart="4.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="4" type="shared-idm" route="1" depart="6" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="5" type="shared-idm" route="0" depart="7.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="6" type="shared-idm" route="0" depart="9" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="7" type="shared-idm" route="2" depart="10.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="8" type="shared-idm" route="2" depart="12" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="9" type="shared-idm" route="0" depart="13.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="10" type="shared-idm" route="1" depart="15" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="11" type="shared-idm" route="3" depart="16.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="12" type="shared-idm" route="2" depart="18" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="13" type="shared-idm" route="0" depart="19.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="14" type="shared-idm" route="3" depart="21" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="15" type="shared-idm" route="1" depart="22.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="16" type="shared-idm" route="0" depart="24" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="17" type="shared-idm" route="0" depart="25.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="18" type="shared-idm" route="2" depart="27" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="19" type="shared-idm" route="0" depart="28.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="20" type="shared-idm" route="1" depart="30" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="21" type="shared-idm" route="1" depart="31.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="22" type="shared-idm" route="3" depart="33" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="23" type="shared-idm" route="2" depart="34.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="24" type="shared-idm" route="3" depart="36" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="25" type="shared-idm" route="3" depart="37.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="26" type="shared-idm" route="3" depart="39" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="27" type="shared-idm" route="1" depart="40.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="28" type="shared-idm" route="0" depart="42" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="29" type="shared-idm" route="1" depart="43.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="30" type="shared-idm" route="1" depart="45" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="31" type="shared-idm" route="1" depart="46.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="32" type="shared-idm" route="0" depart="48" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="33" type="shared-idm" route="2" depart="49.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="34" type="shared-idm" route="1" depart="51" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="35" type="shared-idm" route="0" depart="52.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="36" type="shared-idm" route="3" depart="54" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="37" type="shared-idm" route="1" depart="55.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="38" type="shared-idm" route="0" depart="57" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="39" type="shared-idm" route="2" depart="58.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="40" type="shared-idm" route="0" depart="60" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="41" type="shared-idm" route="1" depart="61.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="42" type="shared-idm" route="3" depart="63" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="43" type="shared-idm" route="3" depart="64.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="44" type="shared-idm" route="1" depart="66" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="45" type="shared-idm" route="1" depart="67.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="46" type="shared-idm" route="3" depart="69" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="47" type="shared-idm" route="1" depart="70.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="48" type="shared-idm" route="0" depart="72" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="49" type="shared-idm" route="1" depart="73.5" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="50" type="shared-idm" route="3" depart="75" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="51" type="shared-idm" route="0" depart="76.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="52" type="shared-idm" route="0" depart="78" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="53" type="shared-idm" route="3" depart="79.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="54" type="shared-idm" route="3" depart="81" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="55" type="shared-idm" route="0" depart="82.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="56" type="shared-idm" route="3" depart="84" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="57" type="shared-idm" route="3" depart="85.5" departLane="0" departPos="7.75" departSpeed="0" />
+  <vehicle id="58" type="shared-idm" route="1" depart="87" departLane="0" departPos="13.75" departSpeed="0" />
+  <vehicle id="59" type="shared-idm" route="0" depart="88.5" departLane="0" departPos="7.75" departSpeed="0" />
+</routes>

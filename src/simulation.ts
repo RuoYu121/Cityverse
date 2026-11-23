@@ -1,7 +1,7 @@
 import {activeEvent,validateEvent,type EventSpec,type EventRecord} from './trafficEvents';
 import {astar,nodes,edges,road,lanePoint,laneAxis,entryProgress,stopProgress,gapProgress,routeCost} from './network';
 import {segmentDistance} from './geometry';
-import {IDM,idmAcceleration,integrateMotion,type FollowingModel} from './following';
+import {IDM,idmAcceleration,integrateMotion,approachSpeed,type FollowingModel} from './following';
 export type {FollowingModel} from './following';
 export {astar,nodes,edges,names,lanePoint,laneAxis,entryProgress,stopProgress,gapProgress,routeDistance} from './network';
 export type Scenario = 'normal' | 'peak' | 'incident';
@@ -165,6 +165,8 @@ export class Simulation {
     for(const c of this.cars)this.replanCar(c,routeWeights);
     const lanes=new Map<string,Car[]>();for(const c of this.cars){if(c.crossing)continue;const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     const requests:Car[]=[];
+    // Crossing cars have already advanced; freeze their state for all approach lanes.
+    const crossingLeaders=this.cars.filter(c=>c.crossing).map(c=>({from:c.path[c.leg],to:c.path[c.leg+1],distance:c.crossing!.distance,speed:c.speed}));
     for(const [key,lane] of lanes){lane.sort((a,b)=>b.p-a.p||a.id-b.id);let front=Infinity,leader:{p:number;speed:number}|undefined;
       const e=road(lane[0].path[lane[0].leg],lane[0].path[lane[0].leg+1]),stop=stopProgress(e.from,e.to),gap=gapProgress(e.from,e.to);
       for(const c of lane){
@@ -175,11 +177,18 @@ export class Simulation {
         const crossingAllowed=limit===stop&&this.canCross(c),exitSpeed=crossingAllowed?Math.min(CROSS_SPEED,this.roadSpeed(key)<CROSS_SPEED?this.roadSpeed(key):CROSS_SPEED):0;
         const target=Math.min(this.roadSpeed(key),Math.max(0,Math.sqrt(exitSpeed*exitSpeed+2*BRAKE*distance)-BRAKE*dt));
         const old=c.p;
-        if(this.followingModel==='idm'){
-          let acceleration=idmAcceleration(c.speed,this.roadSpeed(key),leader?(leader.p-c.p)*e.length-IDM.length:Infinity,leader?.speed??0);
+        if(this.followingModel!=='baseline'){
+          const preview=this.followingModel==='idm-plus';
+          let leaderGap=leader?(leader.p-c.p)*e.length-IDM.length:Infinity,leaderSpeed=leader?.speed??0;
+          if(preview&&!leader)for(const ahead of crossingLeaders)if(ahead.from===e.from&&ahead.to===e.to){
+            const gap=(stop-c.p)*e.length+ahead.distance-IDM.length;
+            if(gap<leaderGap){leaderGap=gap;leaderSpeed=ahead.speed;}
+          }
+          const desiredSpeed=preview?approachSpeed(this.roadSpeed(key),(stop-c.p)*e.length,CROSS_SPEED):this.roadSpeed(key);
+          let acceleration=idmAcceleration(c.speed,desiredSpeed,leaderGap,leaderSpeed);
           // Stop progress denotes a vehicle centre; offset the virtual obstacle
           // so its equilibrium matches the stop line. Green removes it.
-          if(!this.canCross(c))acceleration=Math.min(acceleration,idmAcceleration(c.speed,this.roadSpeed(key),(stop-c.p)*e.length+IDM.minGap,0));
+          if(!this.canCross(c))acceleration=Math.min(acceleration,idmAcceleration(c.speed,desiredSpeed,(stop-c.p)*e.length+IDM.minGap,0));
           const motion=integrateMotion(c.speed,Math.max(-IDM.emergencyBrake,Math.min(IDM.acceleration,acceleration)),dt);
           // Keep the existing discrete safety envelope for signals and junctions.
           const travel=Math.max(0,Math.min(motion.distance,distance,target*dt));

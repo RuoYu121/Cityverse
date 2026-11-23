@@ -1,0 +1,72 @@
+{
+  "sumoVersion": "Eclipse SUMO sumo 1.28.0",
+  "settings": {
+    "networkVersion": "organic-v1",
+    "seeds": [
+      2026,
+      2027,
+      2028
+    ],
+    "demandSeconds": 90,
+    "drainSeconds": 90,
+    "step": 0.1,
+    "interval": 1.5,
+    "green": 18,
+    "yellow": 2,
+    "allRed": 2,
+    "roadSpeed": 10,
+    "crossingSpeed": 4,
+    "length": 3.5,
+    "minGap": 1.5,
+    "headway": 1.2,
+    "acceleration": 2.5,
+    "comfortableBrake": 2,
+    "emergencyBrake": 8,
+    "exponent": 4
+  },
+  "rows": [
+    {
+      "engine": "sumo",
+      "model": "SUMO-IDM",
+      "seed": 2026,
+      "generated": 60,
+      "completed": 60,
+      "unfinished": 0,
+      "meanPlannedTrip": 27.625,
+      "sumoStoppedWaitCompleted": 590.5999999999999,
+      "collisions": 0,
+      "emergencyBrakes": 0
+    },
+    {
+      "engine": "sumo",
+      "model": "SUMO-IDM",
+      "seed": 2027,
+      "generated": 60,
+      "completed": 60,
+      "unfinished": 0,
+      "meanPlannedTrip": 31.836666666666666,
+      "sumoStoppedWaitCompleted": 797.6999999999999,
+      "collisions": 0,
+      "emergencyBrakes": 0
+    },
+    {
+      "engine": "sumo",
+      "model": "SUMO-IDM",
+      "seed": 2028,
+      "generated": 60,
+      "completed": 60,
+      "unfinished": 0,
+      "meanPlannedTrip": 31.516666666666666,
+      "sumoStoppedWaitCompleted": 788.0999999999999,
+      "collisions": 0,
+      "emergencyBrakes": 1
+    }
+  ],
+  "limitations": [
+    "Shared OD/departures, IDM parameters, road speeds and nominal 18/2/2 signal timing; junction dynamics differ.",
+    "CITYVERSE keeps all-red until its junction is clear and caps crossing speed at 4 m/s; SUMO uses its own clearance and right-of-way.",
+    "SUMO waitingTime uses <=0.1 m/s, CITYVERSE low-speed waiting uses <1 m/s; these columns must not be subtracted.",
+    "Completed trip times include insertion delay in both engines; start/end vehicle-reference positions and junction trajectories differ.",
+    "Three synthetic seeds at one junction are a cross-check, not real-world calibration."
+  ]
+}

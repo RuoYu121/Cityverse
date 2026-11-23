@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<connections>
+  <connection from="11-12" to="12-13" fromLane="0" toLane="0" speed="4" />
+  <connection from="13-12" to="12-11" fromLane="0" toLane="0" speed="4" />
+  <connection from="7-12" to="12-17" fromLane="0" toLane="0" speed="4" />
+  <connection from="17-12" to="12-7" fromLane="0" toLane="0" speed="4" />
+</connections>

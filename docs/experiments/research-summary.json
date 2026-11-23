@@ -1,0 +1,74 @@
+{
+  "networkVersion": "organic-v1",
+  "following": [
+    {
+      "scenario": "normal",
+      "model": "baseline",
+      "completed": 90.33333333333333,
+      "unfinished": 29.666666666666668,
+      "totalWait": 3433.8333333333667
+    },
+    {
+      "scenario": "peak",
+      "model": "baseline",
+      "completed": 147.66666666666666,
+      "unfinished": 174.33333333333334,
+      "totalWait": 16691.71999999997
+    },
+    {
+      "scenario": "incident",
+      "model": "baseline",
+      "completed": 148.33333333333334,
+      "unfinished": 173.66666666666666,
+      "totalWait": 16239.153333333326
+    },
+    {
+      "scenario": "normal",
+      "model": "idm",
+      "completed": 89,
+      "unfinished": 31,
+      "totalWait": 3121.8333333333653
+    },
+    {
+      "scenario": "peak",
+      "model": "idm",
+      "completed": 139,
+      "unfinished": 183,
+      "totalWait": 16238.886666666642
+    },
+    {
+      "scenario": "incident",
+      "model": "idm",
+      "completed": 139.33333333333334,
+      "unfinished": 182.66666666666666,
+      "totalWait": 15808.953333333333
+    },
+    {
+      "scenario": "normal",
+      "model": "idm-plus",
+      "completed": 86,
+      "unfinished": 34,
+      "totalWait": 3184.233333333365
+    },
+    {
+      "scenario": "peak",
+      "model": "idm-plus",
+      "completed": 140,
+      "unfinished": 182,
+      "totalWait": 16210.219999999987
+    },
+    {
+      "scenario": "incident",
+      "model": "idm-plus",
+      "completed": 141.33333333333334,
+      "unfinished": 180.66666666666666,
+      "totalWait": 15802.086666666664
+    }
+  ],
+  "routing": {
+    "queries": 147,
+    "equalCost": true,
+    "astarExpanded": 2197,
+    "dijkstraExpanded": 3479
+  }
+}

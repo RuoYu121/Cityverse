@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<tlLogics>
+  <tlLogic id="12" type="static" programID="shared-fixed" offset="0">
+    <phase duration="18" state="GGrr" />
+    <phase duration="2" state="yyrr" />
+    <phase duration="2" state="rrrr" />
+    <phase duration="18" state="rrGG" />
+    <phase duration="2" state="rryy" />
+    <phase duration="2" state="rrrr" />
+  </tlLogic>
+  <connection from="11-12" to="12-13" fromLane="0" toLane="0" tl="12" linkIndex="0" />
+  <connection from="13-12" to="12-11" fromLane="0" toLane="0" tl="12" linkIndex="1" />
+  <connection from="7-12" to="12-17" fromLane="0" toLane="0" tl="12" linkIndex="2" />
+  <connection from="17-12" to="12-7" fromLane="0" toLane="0" tl="12" linkIndex="3" />
+</tlLogics>

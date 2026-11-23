@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- generated on 2026-11-23T11:18:34.844923+08:00 by Eclipse SUMO netconvert 1.28.0
+<netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
+
+    <input>
+        <node-files value="junction.nod.xml"/>
+        <edge-files value="junction.edg.xml"/>
+        <connection-files value="junction.con.xml"/>
+        <tllogic-files value="junction.tll.xml"/>
+    </input>
+
+    <output>
+        <output-file value="junction.net.xml"/>
+    </output>
+
+    <junctions>
+        <no-turnarounds value="true"/>
+    </junctions>
+
+    <report>
+        <xml-validation value="never"/>
+    </report>
+
+</netconvertConfiguration>
+-->
+
+<net version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="40.00,40.00" convBoundary="0.00,0.00,80.00,80.00" origBoundary="-40.00,-40.00,40.00,40.00" projParameter="!"/>
+
+    <edge id=":12_0" function="internal">
+        <lane id=":12_0_0" index="0" speed="4.00" length="12.00" width="3.60" shape="38.20,46.00 38.20,34.00"/>
+    </edge>
+    <edge id=":12_1" function="internal">
+        <lane id=":12_1_0" index="0" speed="4.00" length="12.00" width="3.60" shape="46.00,41.80 34.00,41.80"/>
+    </edge>
+    <edge id=":12_2" function="internal">
+        <lane id=":12_2_0" index="0" speed="4.00" length="12.00" width="3.60" shape="41.80,34.00 41.80,46.00"/>
+    </edge>
+    <edge id=":12_3" function="internal">
+        <lane id=":12_3_0" index="0" speed="4.00" length="12.00" width="3.60" shape="34.00,38.20 46.00,38.20"/>
+    </edge>
+
+    <edge id="11-12" from="11" to="12" priority="-1">
+        <lane id="11-12_0" index="0" speed="10.00" length="34.00" width="3.60" shape="0.00,38.20 34.00,38.20"/>
+    </edge>
+    <edge id="12-11" from="12" to="11" priority="-1">
+        <lane id="12-11_0" index="0" speed="10.00" length="34.00" width="3.60" shape="34.00,41.80 0.00,41.80"/>
+    </edge>
+    <edge id="12-13" from="12" to="13" priority="-1">
+        <lane id="12-13_0" index="0" speed="10.00" length="34.00" width="3.60" shape="46.00,38.20 80.00,38.20"/>
+    </edge>
+    <edge id="12-17" from="12" to="17" priority="-1">
+        <lane id="12-17_0" index="0" speed="10.00" length="34.00" width="3.60" shape="38.20,34.00 38.20,0.00"/>
+    </edge>
+    <edge id="12-7" from="12" to="7" priority="-1">
+        <lane id="12-7_0" index="0" speed="10.00" length="34.00" width="3.60" shape="41.80,46.00 41.80,80.00"/>
+    </edge>
+    <edge id="13-12" from="13" to="12" priority="-1">
+        <lane id="13-12_0" index="0" speed="10.00" length="34.00" width="3.60" shape="80.00,41.80 46.00,41.80"/>
+    </edge>
+    <edge id="17-12" from="17" to="12" priority="-1">
+        <lane id="17-12_0" index="0" speed="10.00" length="34.00" width="3.60" shape="41.80,0.00 41.80,34.00"/>
+    </edge>
+    <edge id="7-12" from="7" to="12" priority="-1">
+        <lane id="7-12_0" index="0" speed="10.00" length="34.00" width="3.60" shape="38.20,80.00 38.20,46.00"/>
+    </edge>
+
+    <tlLogic id="12" type="static" programID="shared-fixed" offset="0">
+        <phase duration="18" state="GGrr"/>
+        <phase duration="2"  state="yyrr"/>
+        <phase duration="2"  state="rrrr"/>
+        <phase duration="18" state="rrGG"/>
+        <phase duration="2"  state="rryy"/>
+        <phase duration="2"  state="rrrr"/>
+    </tlLogic>
+
+    <junction id="11" type="unregulated" x="0.00" y="40.00" incLanes="12-11_0" intLanes="" shape="0.00,40.00 0.00,43.60 0.00,40.00"/>
+    <junction id="12" type="traffic_light" x="40.00" y="40.00" incLanes="7-12_0 13-12_0 17-12_0 11-12_0" intLanes=":12_0_0 :12_1_0 :12_2_0 :12_3_0" shape="34.00,34.00 46.00,34.00 46.00,46.00 34.00,46.00" customShape="1">
+        <request index="0" response="0000" foes="1010" cont="0"/>
+        <request index="1" response="0101" foes="0101" cont="0"/>
+        <request index="2" response="0000" foes="1010" cont="0"/>
+        <request index="3" response="0101" foes="0101" cont="0"/>
+    </junction>
+    <junction id="13" type="unregulated" x="80.00" y="40.00" incLanes="12-13_0" intLanes="" shape="80.00,40.00 80.00,36.40 80.00,40.00"/>
+    <junction id="17" type="unregulated" x="40.00" y="0.00" incLanes="12-17_0" intLanes="" shape="40.00,0.00 36.40,0.00 40.00,0.00"/>
+    <junction id="7" type="unregulated" x="40.00" y="80.00" incLanes="12-7_0" intLanes="" shape="40.00,80.00 43.60,80.00 40.00,80.00"/>
+
+    <connection from="11-12" to="12-13" fromLane="0" toLane="0" speed="4.00" via=":12_3_0" tl="12" linkIndex="0" dir="s" state="o"/>
+    <connection from="13-12" to="12-11" fromLane="0" toLane="0" speed="4.00" via=":12_1_0" tl="12" linkIndex="1" dir="s" state="o"/>
+    <connection from="17-12" to="12-7" fromLane="0" toLane="0" speed="4.00" via=":12_2_0" tl="12" linkIndex="3" dir="s" state="O"/>
+    <connection from="7-12" to="12-17" fromLane="0" toLane="0" speed="4.00" via=":12_0_0" tl="12" linkIndex="2" dir="s" state="O"/>
+
+    <connection from=":12_0" to="12-17" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":12_1" to="12-11" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":12_2" to="12-7" fromLane="0" toLane="0" dir="s" state="M"/>
+    <connection from=":12_3" to="12-13" fromLane="0" toLane="0" dir="s" state="M"/>
+
+</net>

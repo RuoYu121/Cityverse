@@ -49,15 +49,21 @@ export const gapProgress=(from:number,to:number)=>5/road(from,to).length;
 export function lanePoint(from:number,to:number,p:number):Point{const a=nodes[from],e=road(from,to);return{x:a.x+e.dx*e.length*p-e.dz*1.8,z:a.z+e.dz*e.length*p+e.dx*1.8};}
 export function routeDistance(path:number[]){return path.slice(1).reduce((sum,to,i)=>sum+road(path[i],to).length,0);}
 export function routeCost(path:number[],weights:Record<string,number>={}){return path.slice(1).reduce((sum,to,i)=>{const e=road(path[i],to),w=weights[e.key]??1;return sum+(Number.isFinite(w)?e.length/ROAD_LENGTH*Math.max(1,w):Infinity);},0);}
-export function astar(start:number,end:number,weights:Record<string,number>={}){
- if(!nodes[start]||!nodes[end])return [];
- const open=new Set([start]),g=new Map([[start,0]]),previous=new Map<number,number>();
- const h=(i:number)=>Math.hypot(nodes[i].x-nodes[end].x,nodes[i].z-nodes[end].z)/ROAD_LENGTH;
+export type SearchAlgorithm='astar'|'dijkstra';
+export type SearchResult={algorithm:SearchAlgorithm;path:number[];cost:number;expanded:number;relaxed:number};
+export function searchRoute(start:number,end:number,weights:Record<string,number>={},algorithm:SearchAlgorithm='astar'):SearchResult{
+ const result:SearchResult={algorithm,path:[],cost:Infinity,expanded:0,relaxed:0};
+ if(!nodes[start]||!nodes[end])return result;
+ const open=new Set([start]),closed=new Set<number>(),g=new Map([[start,0]]),previous=new Map<number,number>();
+ const h=(i:number)=>algorithm==='astar'?Math.hypot(nodes[i].x-nodes[end].x,nodes[i].z-nodes[end].z)/ROAD_LENGTH:0;
  while(open.size){
   const u=[...open].sort((a,b)=>g.get(a)!+h(a)-g.get(b)!-h(b))[0];
-  if(u===end){const path=[u];while(previous.has(path[0]))path.unshift(previous.get(path[0])!);return path;}
-  open.delete(u);
-  for(const e of outgoing[u]){const w=weights[e.key]??1;if(!Number.isFinite(w))continue;const value=g.get(u)!+e.length/ROAD_LENGTH*Math.max(1,w);if(value<(g.get(e.to)??Infinity)){g.set(e.to,value);previous.set(e.to,u);open.add(e.to);}}
- }return [];
+  result.expanded++;
+  if(u===end){const path=[u];while(previous.has(path[0]))path.unshift(previous.get(path[0])!);return {...result,path,cost:g.get(u)!};}
+  open.delete(u);closed.add(u);
+  for(const e of outgoing[u]){const w=weights[e.key]??1;if(!Number.isFinite(w)||closed.has(e.to))continue;const value=g.get(u)!+e.length/ROAD_LENGTH*Math.max(1,w);if(value<(g.get(e.to)??Infinity)){g.set(e.to,value);previous.set(e.to,u);open.add(e.to);result.relaxed++;}}
+ }return result;
 }
+export const astar=(start:number,end:number,weights:Record<string,number>={})=>searchRoute(start,end,weights,'astar').path;
+export const dijkstra=(start:number,end:number,weights:Record<string,number>={})=>searchRoute(start,end,weights,'dijkstra').path;
 
