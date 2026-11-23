@@ -12,6 +12,7 @@ import {junctionRadii} from './network';
 import {districtModels,citySurfaces,type Kind,type Part} from './cityModels';
 import {dayState,type DaylightMode} from './dayCycle';
 import Ocean from './Ocean';
+const STREETLIGHT_BRIGHTNESS=2;
 function Shape({kind}:{kind:Kind}){
  const geometry=useMemo(()=>{
   if(kind==='stone')return new RoundedBoxGeometry(1,1,1,2,.035);
@@ -28,7 +29,7 @@ function Shape({kind}:{kind:Kind}){
 const StaticBatch=memo(function StaticBatch({kind,parts}:{kind:Kind;parts:Part[]}){
  const ref=useRef<InstancedMesh>(null),dummy=useMemo(()=>new Object3D(),[]),yaw=useMemo(()=>new Quaternion(),[]),axis=useMemo(()=>new Vector3(0,1,0),[]);
  const lightMaterial=useRef<MeshBasicMaterial>(null),palette=useMemo(()=>({day:new Color('#8c9384'),night:new Color('#fff0d1'),off:new Color('#526361'),on:new Color('#ffe6b3'),target:new Color()}),[]);
- useFrame((_,delta)=>{if(!lightMaterial.current)return;const state=useCity.getState(),day=dayState(state.dayElapsed,state.daylightMode);if(kind==='lamp')lightMaterial.current.color.copy(day.lampsOn?palette.on:palette.off);else lightMaterial.current.color.lerp(palette.target.copy(palette.day).lerp(palette.night,1-day.daylight),1-Math.exp(-6*delta));});
+ useFrame((_,delta)=>{if(!lightMaterial.current)return;const state=useCity.getState(),day=dayState(state.dayElapsed,state.daylightMode);if(kind==='lamp')lightMaterial.current.color.copy(day.lampsOn?palette.on:palette.off).multiplyScalar(day.lampsOn?STREETLIGHT_BRIGHTNESS:1);else lightMaterial.current.color.lerp(palette.target.copy(palette.day).lerp(palette.night,1-day.daylight),1-Math.exp(-6*delta));});
  useLayoutEffect(()=>{const mesh=ref.current!;parts.forEach((p,i)=>{dummy.position.set(...p.p);dummy.scale.set(...p.s);dummy.rotation.set(p.rx??0,p.ry??0,p.rz??0);dummy.quaternion.premultiply(yaw.setFromAxisAngle(axis,p.yaw??0));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new Color(p.color));});mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();},[parts,dummy,yaw,axis]);
  const glazing=['glass','glassCylinder','canopy'].includes(kind);
  return <instancedMesh name={`city-${kind}`} ref={ref} args={[undefined,undefined,parts.length]} castShadow={!['glow','lamp','water'].includes(kind)} receiveShadow={kind!=='glow'&&kind!=='lamp'}><Shape kind={kind}/>{kind==='glow'||kind==='lamp'?<meshBasicMaterial ref={lightMaterial} color={kind==='lamp'?'#526361':'#8c9384'} toneMapped={false}/>:glazing?<meshPhysicalMaterial roughness={.22} metalness={.45} clearcoat={.65} side={kind==='canopy'?DoubleSide:undefined}/>:kind==='water'?<meshPhysicalMaterial roughness={.16} metalness={.3} clearcoat={1}/>:<meshStandardMaterial roughness={kind==='stone'?.78:.85} metalness={.05}/>}</instancedMesh>;
@@ -46,7 +47,7 @@ function StreetLightPools(){
  const texture=useMemo(()=>{const size=64,data=new Uint8Array(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4,r=Math.hypot((x+.5)/size*2-1,(y+.5)/size*2-1);data[i]=data[i+1]=data[i+2]=255;data[i+3]=Math.round(Math.max(0,1-r)**2*255);}const t=new DataTexture(data,size,size,RGBAFormat);t.needsUpdate=true;return t;},[]);
  useEffect(()=>()=>texture.dispose(),[texture]);
  useLayoutEffect(()=>{const dummy=new Object3D();districtModels.lamp.forEach((p,i)=>{dummy.position.set(p.p[0],.63,p.p[2]);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(7,7,1);dummy.updateMatrix();ref.current!.setMatrixAt(i,dummy.matrix);});ref.current!.instanceMatrix.needsUpdate=true;ref.current!.computeBoundingSphere();},[]);
- useFrame(()=>{const state=useCity.getState(),on=dayState(state.dayElapsed,state.daylightMode).lampsOn;ref.current!.visible=on;material.current!.opacity=on?.28:0;});
+ useFrame(()=>{const state=useCity.getState(),on=dayState(state.dayElapsed,state.daylightMode).lampsOn;ref.current!.visible=on;material.current!.opacity=on?.28*STREETLIGHT_BRIGHTNESS:0;});
  return <instancedMesh name="streetlight-pools" ref={ref} args={[undefined,undefined,districtModels.lamp.length]} visible={false}><planeGeometry/><meshBasicMaterial ref={material} map={texture} color="#ffd086" transparent opacity={0} blending={AdditiveBlending} depthWrite={false} toneMapped={false}/></instancedMesh>;
 }
 const Lighting=memo(function Lighting(){
