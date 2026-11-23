@@ -12,7 +12,8 @@
     "sumo:export": "node scripts/export-sumo.mjs",
     "sumo:run": "python scripts/run-sumo.py",
     "research:junction": "node scripts/calibrate-junction.mjs",
-    "research:network": "node scripts/research-network.mjs"
+    "research:network": "node scripts/research-network.mjs",
+    "research:fairness": "node scripts/research-turn-fairness.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",

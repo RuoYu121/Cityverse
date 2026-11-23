@@ -11,6 +11,7 @@ export type Routing = 'distance' | 'dynamic';
 export type JunctionMode = 'exclusive' | 'parallel';
 export type ExitReservation = 'exclusive' | 'shared';
 export const JUNCTION_GAP=IDM.length+IDM.minGap+.1;
+export const TURN_FAIRNESS=Object.freeze({version:'near-line-v1',distance:1,wait:4,greenExtension:4});
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
 export function movement(c:Car):Movement {const next=c.path[c.leg+2];if(next===undefined)return 'straight';const a=road(c.path[c.leg],c.path[c.leg+1]),b=road(c.path[c.leg+1],next),angle=Math.atan2(a.dx*b.dz-a.dz*b.dx,a.dx*b.dx+a.dz*b.dz);return Math.abs(angle)<Math.PI/15?'straight':Math.abs(angle)>Math.PI*5/6?'uturn':angle>0?'right':'left';}
 export function sameStraightMovement(a:Car,b:Car){return movement(a)==='straight'&&movement(b)==='straight'&&a.path[a.leg]===b.path[b.leg]&&a.path[a.leg+1]===b.path[b.leg+1]&&a.path[a.leg+2]===b.path[b.leg+2];}
@@ -27,10 +28,10 @@ export type Reroute = {time:number;carId:number;before:number[];after:number[];s
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = {x:number;z:number};
 export type Crossing = {node:number;outKey:string|null;distance:number;length:number;points:Point[];samples:number[]};
-export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;junctionWait?:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
+export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;junctionWait?:number;approachWait?:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
 export type Demand = {id:number;at:number;start:number;end:number};
 type Pending = Demand & {path:number[]};
-export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string};
+export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string;turnHoldUntil?:number};
 export type Metrics = {time:number;count:number;speed:number;congestion:number;wait:number;completed:number;trip:number;pending:number;generated:number;totalWait:number;entryWait:number;unfinished:number;reroutes:number};
 function bezier(points:Point[],t:number){const [a,b,c,d]=points,u=1-t;return {x:u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,z:u*u*u*a.z+3*u*u*t*b.z+3*u*t*t*c.z+t*t*t*d.z};}
 export function makeCrossing(car:Car):Crossing {
@@ -54,6 +55,7 @@ export class Simulation {
   followingModel:FollowingModel='idm';
   adaptiveRule:AdaptiveRule='capacity';
   junctionFollowing=false;exitReservation:ExitReservation='exclusive';
+  turnFairness=false;
   routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
@@ -118,19 +120,40 @@ export class Simulation {
     const a=carPose(c),b=carPose(other);
     return Math.hypot(a.x-b.x,a.z-b.z)>=JUNCTION_GAP-EPS;
   }
+  turnPriority(node:number){
+    const s=this.signals[node];if(!this.turnFairness||!s||s.yellow||s.clearance)return undefined;
+    const heads=new Map<number,Car>();
+    for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===node){const from=c.path[c.leg],head=heads.get(from);if(!head||c.p>head.p||(c.p===head.p&&c.id<head.id))heads.set(from,c);}
+    const eligible=[...heads.values()].filter(c=>{
+      const from=c.path[c.leg],to=c.path[c.leg+1],distance=(stopProgress(from,to)-c.p)*road(from,to).length;
+      if(distance>TURN_FAIRNESS.distance+EPS||(c.approachWait??0)<TURN_FAIRNESS.wait-EPS||movement(c)==='straight'||laneAxis(from,to)!==s.axis)return false;
+      const next=c.path[c.leg+2];if(next===undefined)return true;
+      const key=`${node}-${next}`;if(this.roadClosed(key))return false;
+      const entry=entryProgress(node,next),gap=gapProgress(node,next),capacity=Math.floor((stopProgress(node,next)-entry)/gap)+1;
+      const lane=this.cars.filter(other=>!other.crossing&&this.key(other)===key),reserved=this.cars.filter(other=>other.crossing?.outKey===key).length;
+      return lane.every(other=>other.p>=entry+gap-EPS)&&lane.length+reserved<capacity;
+    });
+    return eligible.sort((a,b)=>(b.approachWait??0)-(a.approachWait??0)||a.id-b.id)[0];
+  }
+  yieldsToTurn(c:Car){
+    if(!this.turnFairness||movement(c)!=='straight')return false;
+    const turn=this.turnPriority(c.path[c.leg+1]);if(!turn||turn===c)return false;
+    const difference=(turn.approachWait??0)-(c.approachWait??0);
+    return difference>EPS||(Math.abs(difference)<=EPS&&turn.id<c.id);
+  }
   canCross(c:Car){
     const node=c.path[c.leg+1],s=this.signals[node],axis=laneAxis(c.path[c.leg],node);
     const next=c.path[c.leg+2];
     const occupants=this.cars.filter(other=>other!==c&&other.crossing?.node===node);
     const safe=occupants.length===0||(this.junctionMode==='parallel'&&occupants.every(other=>this.allowedOccupant(c,other)));
-    return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||this.exitAvailable(c));
+    return !s.yellow&&!s.clearance&&s.axis===axis&&safe&&(next===undefined||this.exitAvailable(c))&&!this.yieldsToTurn(c);
   }
   private signalsStep(dt:number){
     const counts=this.occupancy();
     for(let i=0;i<this.signals.length;i++){
       const s=this.signals[i];
       if(s.yellow>0){s.yellow=Math.max(0,s.yellow-dt);if(s.yellow<EPS){s.yellow=0;s.clearance=2;}continue;}
-      if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;}}continue;}
+      if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;delete s.turnHoldUntil;}}continue;}
       s.elapsed+=dt;const demand=this.serviceDemand(i,counts),q=demand.queue;
       const current=s.axis,other=1-current,capacityMode=this.adaptiveRule==='capacity';
       let why='';
@@ -142,6 +165,10 @@ export class Simulation {
           else if(demand.score[other]>demand.score[current]+1)why='对向可服务队列更高';
           else if(s.elapsed>=14-EPS&&q[current]===0&&demand.score[other]>0)why='当前方向无排队';
         }else if(q[other]>q[current]+1||(s.elapsed>=14-EPS&&q[current]===0&&q[other]>0))why='对向队列优先';
+      }
+      if(why&&this.turnFairness&&this.mode==='adaptive'&&s.elapsed<30-EPS&&this.turnPriority(i)){
+        s.turnHoldUntil??=Math.min(30,s.elapsed+TURN_FAIRNESS.greenExtension);
+        if(s.elapsed<s.turnHoldUntil-EPS)why='';
       }
       if(why){s.yellow=2;const axisName=current===0?'A 组':'B 组';s.reason=`${axisName}绿灯 ${s.elapsed.toFixed(1)} 秒；A/B 组队列 ${q[0]}/${q[1]}${this.mode==='adaptive'&&capacityMode?`，可服务评分 ${demand.score[0].toFixed(1)}/${demand.score[1].toFixed(1)}`:''}：${why}`;}
     }
@@ -156,7 +183,7 @@ export class Simulation {
       if(c.speed<1)c.wait+=dt;
       cross.distance=Math.min(cross.length,cross.distance+c.speed*dt);
       if(cross.distance>=cross.length-EPS){
-        if(cross.outKey){c.leg++;c.p=entryProgress(c.path[c.leg],c.path[c.leg+1]);c.crossing=undefined;c.junctionWait=0;}
+        if(cross.outKey){c.leg++;c.p=entryProgress(c.path[c.leg],c.path[c.leg+1]);c.crossing=undefined;c.junctionWait=0;if(this.turnFairness)c.approachWait=0;}
         else{done.add(c.id);this.completed++;this.completedWait+=c.wait+c.entryWait;this.completedEntryWait+=c.entryWait;this.tripTotal+=this.time-c.born;this.completedTripTimes.push(this.time-c.born);}
       }
     }
@@ -186,7 +213,7 @@ export class Simulation {
       cross.distance=distance;c.speed=distance-old+EPS<speed*dt?(distance-old)/dt:speed;
       if(c.speed<1)c.wait+=dt;
       if(cross.distance>=cross.length-EPS){
-        if(cross.outKey){c.leg++;c.p=entryProgress(c.path[c.leg],c.path[c.leg+1]);c.crossing=undefined;c.junctionWait=0;}
+        if(cross.outKey){c.leg++;c.p=entryProgress(c.path[c.leg],c.path[c.leg+1]);c.crossing=undefined;c.junctionWait=0;if(this.turnFairness)c.approachWait=0;}
         else{done.add(c.id);this.completed++;this.completedWait+=c.wait+c.entryWait;this.completedEntryWait+=c.entryWait;this.tripTotal+=this.time-c.born;this.completedTripTimes.push(this.time-c.born);}
       }
     }
@@ -253,12 +280,12 @@ export class Simulation {
           const speed=Math.max(0,c.speed+Math.max(-BRAKE*dt,Math.min(ACCEL*dt,target-c.speed)));
           c.p=Math.max(old,Math.min(limit,old+speed*dt/e.length));c.speed=(c.p-old)*e.length/dt;
         }
-        if(c.speed<1)c.wait+=dt;
+        if(c.speed<1){c.wait+=dt;if(this.turnFairness&&(stop-c.p)*e.length<=TURN_FAIRNESS.distance+EPS)c.approachWait=(c.approachWait??0)+dt;}
         front=c.p;leader=previous;if(c.p>=stop-EPS){c.junctionWait=(c.junctionWait??0)+dt;requests.push(c);}
       }
     }
-    // Local stop-line wait provides deterministic fairness, including for turning traffic.
-    requests.sort((a,b)=>(b.junctionWait??0)-(a.junctionWait??0)||a.id-b.id);
+    // The legacy rule ranks stop-line wait; opt-in fairness first ranks near-line wait.
+    requests.sort((a,b)=>(this.turnFairness?(b.approachWait??0)-(a.approachWait??0):0)||(b.junctionWait??0)-(a.junctionWait??0)||a.id-b.id);
     for(const c of requests)if(this.canCross(c)){c.crossing=makeCrossing(c);c.speed=Math.min(c.speed,CROSS_SPEED);}
     if(Math.floor(this.time)>this.lastSample){this.lastSample=Math.floor(this.time);this.history.push(this.metrics());if(this.history.length>120)this.history.shift();}
   }

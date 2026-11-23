@@ -37,8 +37,9 @@ export function boundaryHold(sim:Simulation,scenario:MultiScenario){
  const active=sim.time>=cfg.hold.start-1e-8&&sim.time<cfg.hold.end-1e-8,s=sim.signals[cfg.hold.node];
  s.axis=active?1:0;s.elapsed=-1e9;s.yellow=0;s.clearance=0;return active;
 }
-export function runMultiCase(scenario:MultiScenario,seed:number,group:'original'|'combined',mode:Mode){
+export function runMultiCase(scenario:MultiScenario,seed:number,group:'original'|'combined',mode:Mode,options:{turnFairness?:boolean;onStep?:(sim:Simulation)=>void}={}){
  const {sim,cfg,demands}=setupMultiJunction(scenario,seed,group,mode);
+ sim.turnFairness=options.turnFairness??false;
  let next=0,minGap=Infinity,gapViolationFrames=0,conflictFrames=0,conservationErrors=0,clearanceErrors=0,maxQueue=0,extendedAllRed=0,stoppedInside=0,blockedQueue=0,holdSeconds=0,enteredTurns=0,enteredStraights=0,boundaryQueuePeak=0,spillbackToCoreSeconds=0,completedAtRelease:number|null=null;
  let noMovement=0,longestNoMovement=0,clearedAt:number|null=null,firstViolation:null|{time:number;minGap:number|null;conflicts:number}=null;
  const seen=new Set<string>();
@@ -49,7 +50,7 @@ export function runMultiCase(scenario:MultiScenario,seed:number,group:'original'
   const before=multiSettings.core.map(id=>({id,axis:sim.signals[id].axis,occupied:sim.occupied(id)}));
   for(const {id,occupied} of before)if(occupied&&sim.signals[id].clearance>0&&sim.signals[id].clearance<=multiSettings.step+1e-8)extendedAllRed+=multiSettings.step;
   const poses=new Map(sim.cars.map(c=>[c.id,carPose(c)])),completed=sim.completed;
-  sim.step(multiSettings.step);const m=sim.metrics(),audit=auditJunctionState(sim);
+  sim.step(multiSettings.step);options.onStep?.(sim);const m=sim.metrics(),audit=auditJunctionState(sim);
   if(audit.minGap!==null)minGap=Math.min(minGap,audit.minGap);
   if(audit.minGap!==null&&audit.minGap<5-1e-5)gapViolationFrames++;if(audit.conflicts)conflictFrames++;
   if(!firstViolation&&((audit.minGap!==null&&audit.minGap<5-1e-5)||audit.conflicts))firstViolation={time:sim.time,...audit};

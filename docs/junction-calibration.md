@@ -70,7 +70,7 @@
 - [配置、逐次结果与汇总 JSON](experiments/junction-calibration/results.json)：schema `junction-calibration-v1`，包含车辆参数与实验设置。
 - 复现命令：`npm.cmd run research:junction`。复用项目现有 Node 依赖即可执行；本轮内部对照不需要重新调用 SUMO。
 
-脚本检查组合组的间距与冲突异常；发现异常会退出，不将失败运行作为成功结果发布。原有历史 CSV 保留原 schema；当前网页后台实验导出升级为 **0.11**，末尾新增 `junction_following` 和 `exit_reservation`。场景 JSON 保持 version 1，增加两个可选字段；旧配置缺失时采用关闭连续通行、独占预留。
+脚本检查组合组的间距与冲突异常；发现异常会退出，不将失败运行作为成功结果发布。原有历史 CSV 保留原 schema；该阶段网页后台实验导出为 **0.11**，末尾新增 `junction_following` 和 `exit_reservation`。场景 JSON 保持 version 1，增加两个可选字段；旧配置缺失时采用关闭连续通行、独占预留。
 
 ## 验证与后续
 
