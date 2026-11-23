@@ -1,5 +1,7 @@
 # CITYVERSE — 智慧交通数字孪生课程原型
 
+组员首次接手项目，请先阅读 [项目进度与协作说明](TEAM_HANDOFF.md)。
+
 ## 启动与检查
 
 需要 Node.js 22.12 或更高版本。在 PowerShell 中运行：
