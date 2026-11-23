@@ -14,7 +14,8 @@
     "research:junction": "node scripts/calibrate-junction.mjs",
     "research:network": "node scripts/research-network.mjs",
     "research:fairness": "node scripts/research-turn-fairness.mjs",
-    "research:fairness-ablation": "node scripts/research-turn-ablation.mjs"
+    "research:fairness-ablation": "node scripts/research-turn-ablation.mjs",
+    "research:turn-green": "node scripts/research-turn-green.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",

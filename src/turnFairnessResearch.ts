@@ -10,17 +10,21 @@ export function runFairnessCase(
  variant:{id:string;group:'original'|'combined';turnFairness:boolean},
  options:{interval?:number;turnFairnessComponents?:TurnFairnessComponents}={},
 ){
- const ages=new Map<string,number>(),served=new Set<string>(),turnWaits:number[]=[],straightWaits:number[]=[];let lastSim:Simulation|undefined,protectedTime=0;
+ const ages=new Map<string,number>(),served=new Set<string>(),turnWaits:number[]=[],straightWaits:number[]=[];let lastSim:Simulation|undefined,protectedTime=0,extensionVetoes=0;
  const row=runMultiCase(scenario,seed,variant.group,mode,{...options,turnFairness:variant.turnFairness,onStep:sim=>{
   lastSim=sim;
   for(const c of sim.cars){const from=c.path[c.leg],to=c.path[c.leg+1],key=`${c.id}-${c.leg}`;if(!multiSettings.core.some(n=>n===to))continue;
    if(!c.crossing&&c.speed<1&&(stopProgress(from,to)-c.p)*road(from,to).length<=TURN_FAIRNESS.distance+1e-8)ages.set(key,(ages.get(key)??0)+multiSettings.step);
    if(c.crossing&&!served.has(key)){served.add(key);(movement(c)==='straight'?straightWaits:turnWaits).push(ages.get(key)??0);}
   }
-  if(variant.turnFairness&&mode==='adaptive')for(const id of multiSettings.core){const s=sim.signals[id];if(s.turnHoldUntil!==undefined&&s.elapsed<s.turnHoldUntil-1e-8&&sim.turnPriority(id))protectedTime+=multiSettings.step;}
+  if(variant.turnFairness&&mode==='adaptive')for(const id of multiSettings.core){
+   const s=sim.signals[id];
+   if(s.turnHoldVetoed&&s.yellow===2)extensionVetoes++;
+   if(s.turnHoldUntil!==undefined&&s.elapsed<s.turnHoldUntil-1e-8&&sim.turnPriority(id))protectedTime+=multiSettings.step;
+  }
  }});
  const unserved=lastSim!.cars.filter(c=>!c.crossing&&multiSettings.core.some(n=>n===c.path[c.leg+1])&&movement(c)!=='straight').map(c=>ages.get(`${c.id}-${c.leg}`)??0).filter(t=>t>0);
- return {...row,variant:variant.id,turnFairness:variant.turnFairness,policyVersion:TURN_FAIRNESS.version,servedTurnMovements:turnWaits.length,meanServedTurnNearLineWait:turnWaits.length?stats(turnWaits).mean:null,p95ServedTurnNearLineWait:percentile95(turnWaits),maxServedTurnNearLineWait:turnWaits.length?Math.max(...turnWaits):null,servedStraightMovements:straightWaits.length,meanServedStraightNearLineWait:straightWaits.length?stats(straightWaits).mean:null,unservedNearLineTurns:unserved.length,maxUnservedTurnNearLineWait:unserved.length?Math.max(...unserved):null,protectionActiveJunctionSeconds:protectedTime};
+ return {...row,variant:variant.id,turnFairness:variant.turnFairness,policyVersion:TURN_FAIRNESS.version,servedTurnMovements:turnWaits.length,meanServedTurnNearLineWait:turnWaits.length?stats(turnWaits).mean:null,p95ServedTurnNearLineWait:percentile95(turnWaits),maxServedTurnNearLineWait:turnWaits.length?Math.max(...turnWaits):null,servedStraightMovements:straightWaits.length,meanServedStraightNearLineWait:straightWaits.length?stats(straightWaits).mean:null,unservedNearLineTurns:unserved.length,maxUnservedTurnNearLineWait:unserved.length?Math.max(...unserved):null,protectionActiveJunctionSeconds:protectedTime,extensionVetoes,p95ServedStraightNearLineWait:percentile95(straightWaits)};
 }
 export function runFairnessResearch(){
  const rows:Array<ReturnType<typeof runFairnessCase>&{cohort:string}>=[];

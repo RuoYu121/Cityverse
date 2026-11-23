@@ -1,0 +1,467 @@
+{
+  "schema": "turn-green-constraint-v1",
+  "policy": {
+    "version": "near-line-v1",
+    "distance": 1,
+    "wait": 4,
+    "greenExtension": 4,
+    "opposingWaitLimit": 12
+  },
+  "settings": {
+    "networkVersion": "organic-v1",
+    "core": [
+      6,
+      7,
+      11,
+      12
+    ],
+    "seeds": [
+      2032,
+      2033,
+      2034,
+      2035,
+      2036,
+      2037
+    ],
+    "demandSeconds": 90,
+    "drainSeconds": 180,
+    "step": 0.1,
+    "interval": 1.5,
+    "model": "idm-plus",
+    "routing": "distance",
+    "adaptiveRule": "capacity",
+    "signal": "adaptive",
+    "waitOrder": true,
+    "straightYield": true
+  },
+  "cohorts": [
+    {
+      "id": "previous",
+      "label": "前轮种子 2032–2034",
+      "seeds": [
+        2032,
+        2033,
+        2034
+      ]
+    },
+    {
+      "id": "new",
+      "label": "新增种子 2035–2037",
+      "seeds": [
+        2035,
+        2036,
+        2037
+      ]
+    }
+  ],
+  "intervals": [
+    1.5,
+    1
+  ],
+  "variants": [
+    {
+      "id": "no-extension",
+      "label": "关闭延长",
+      "greenExtension": false
+    },
+    {
+      "id": "bounded",
+      "label": "原有限延长",
+      "greenExtension": true
+    },
+    {
+      "id": "guarded",
+      "label": "带对向等待约束",
+      "greenExtension": true,
+      "opposingWaitLimit": 12
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "turns",
+      "label": "混合转向",
+      "hold": null
+    },
+    {
+      "id": "spillback",
+      "label": "下游回堵与恢复",
+      "hold": {
+        "node": 13,
+        "start": 30,
+        "end": 150
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "cohort": "previous",
+      "scenario": "turns",
+      "interval": 1.5,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 55.333333333333336,
+          "unfinished": 4.666666666666667,
+          "completionDelta": 1.3333333333333333,
+          "turnP95": 34.400000000000226,
+          "straightP95": 23.56666666666673,
+          "unservedTurns": 0.6666666666666666,
+          "totalWait": 5301.333333333251,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 54,
+          "unfinished": 6,
+          "completionDelta": 0,
+          "turnP95": 35.366666666666895,
+          "straightP95": 21.4666666666667,
+          "unservedTurns": 1,
+          "totalWait": 5454.166666666577,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 54.333333333333336,
+          "unfinished": 5.666666666666667,
+          "completionDelta": 0.3333333333333333,
+          "turnP95": 32.60000000000019,
+          "straightP95": 22.666666666666718,
+          "unservedTurns": 1,
+          "totalWait": 5267.099999999921,
+          "spillbackSeconds": 0,
+          "vetoes": 15
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "turns",
+      "interval": 1,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 42.333333333333336,
+          "unfinished": 47.666666666666664,
+          "completionDelta": 6,
+          "turnP95": 39.40000000000029,
+          "straightP95": 24.666666666666746,
+          "unservedTurns": 7.333333333333333,
+          "totalWait": 12908.699999999628,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 36.333333333333336,
+          "unfinished": 53.666666666666664,
+          "completionDelta": 0,
+          "turnP95": 40.16666666666696,
+          "straightP95": 21.233333333333366,
+          "unservedTurns": 7,
+          "totalWait": 13557.666666666262,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 49.333333333333336,
+          "unfinished": 40.666666666666664,
+          "completionDelta": 13,
+          "turnP95": 48.40000000000041,
+          "straightP95": 28.133333333333464,
+          "unservedTurns": 6,
+          "totalWait": 12269.733333333003,
+          "spillbackSeconds": 0,
+          "vetoes": 21
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "spillback",
+      "interval": 1.5,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 39.333333333333336,
+          "unfinished": 20.666666666666668,
+          "completionDelta": -1,
+          "turnP95": 99.49999999999862,
+          "straightP95": 92.03333333333238,
+          "unservedTurns": 4,
+          "totalWait": 7783.699999999786,
+          "spillbackSeconds": 86.46666666666603,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 40.333333333333336,
+          "unfinished": 19.666666666666668,
+          "completionDelta": 0,
+          "turnP95": 81.26666666666551,
+          "straightP95": 87.63333333333263,
+          "unservedTurns": 4.333333333333333,
+          "totalWait": 7691.399999999793,
+          "spillbackSeconds": 88.99999999999922,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 40.333333333333336,
+          "unfinished": 19.666666666666668,
+          "completionDelta": 0,
+          "turnP95": 82.06666666666568,
+          "straightP95": 90.13333333333249,
+          "unservedTurns": 4,
+          "totalWait": 7691.633333333125,
+          "spillbackSeconds": 88.99999999999922,
+          "vetoes": 6
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "spillback",
+      "interval": 1,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "completionDelta": 0,
+          "turnP95": 99.8999999999986,
+          "straightP95": 87.63333333333263,
+          "unservedTurns": 5,
+          "totalWait": 13242.099999999598,
+          "spillbackSeconds": 93.66666666666562,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "completionDelta": 0,
+          "turnP95": 96.59999999999879,
+          "straightP95": 86.23333333333271,
+          "unservedTurns": 4.333333333333333,
+          "totalWait": 13230.499999999598,
+          "spillbackSeconds": 93.59999999999896,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "completionDelta": 0,
+          "turnP95": 99.76666666666527,
+          "straightP95": 87.63333333333263,
+          "unservedTurns": 5,
+          "totalWait": 13244.499999999598,
+          "spillbackSeconds": 93.59999999999896,
+          "vetoes": 3
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "turns",
+      "interval": 1.5,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 46,
+          "unfinished": 14,
+          "completionDelta": -7,
+          "turnP95": 36.53333333333358,
+          "straightP95": 26.43333333333344,
+          "unservedTurns": 3,
+          "totalWait": 6075.933333333213,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 53,
+          "unfinished": 7,
+          "completionDelta": 0,
+          "turnP95": 33.06666666666687,
+          "straightP95": 28.400000000000134,
+          "unservedTurns": 0.3333333333333333,
+          "totalWait": 5494.233333333245,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 46,
+          "unfinished": 14,
+          "completionDelta": -7,
+          "turnP95": 36.50000000000025,
+          "straightP95": 26.53333333333344,
+          "unservedTurns": 3,
+          "totalWait": 6089.599999999879,
+          "spillbackSeconds": 0,
+          "vetoes": 13
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "turns",
+      "interval": 1,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 42.333333333333336,
+          "unfinished": 47.666666666666664,
+          "completionDelta": 0,
+          "turnP95": 36.70000000000025,
+          "straightP95": 24.200000000000074,
+          "unservedTurns": 6.666666666666667,
+          "totalWait": 13084.066666666282,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 42.333333333333336,
+          "unfinished": 47.666666666666664,
+          "completionDelta": 0,
+          "turnP95": 37.40000000000026,
+          "straightP95": 26.43333333333344,
+          "unservedTurns": 5.333333333333333,
+          "totalWait": 13115.366666666283,
+          "spillbackSeconds": 0,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 42,
+          "unfinished": 48,
+          "completionDelta": -0.3333333333333333,
+          "turnP95": 36.83333333333359,
+          "straightP95": 24.233333333333405,
+          "unservedTurns": 7.333333333333333,
+          "totalWait": 13110.599999999618,
+          "spillbackSeconds": 0,
+          "vetoes": 12
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "spillback",
+      "interval": 1.5,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 45,
+          "unfinished": 15,
+          "completionDelta": 0,
+          "turnP95": 65.7999999999999,
+          "straightP95": 72.56666666666665,
+          "unservedTurns": 2.6666666666666665,
+          "totalWait": 7061.866666666494,
+          "spillbackSeconds": 83.03333333333289,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 45,
+          "unfinished": 15,
+          "completionDelta": 0,
+          "turnP95": 70.59999999999962,
+          "straightP95": 71.80000000000003,
+          "unservedTurns": 2.6666666666666665,
+          "totalWait": 7124.633333333157,
+          "spillbackSeconds": 82.96666666666623,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 44.666666666666664,
+          "unfinished": 15.333333333333334,
+          "completionDelta": -0.3333333333333333,
+          "turnP95": 65.1666666666666,
+          "straightP95": 75.1666666666665,
+          "unservedTurns": 3,
+          "totalWait": 7124.799999999824,
+          "spillbackSeconds": 82.96666666666623,
+          "vetoes": 5
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "spillback",
+      "interval": 1,
+      "outcomes": [
+        {
+          "variant": "no-extension",
+          "label": "关闭延长",
+          "completed": 48,
+          "unfinished": 42,
+          "completionDelta": 0,
+          "turnP95": 65.96666666666677,
+          "straightP95": 79.4333333333331,
+          "unservedTurns": 4.666666666666667,
+          "totalWait": 13078.19999999961,
+          "spillbackSeconds": 83.19999999999955,
+          "vetoes": 0
+        },
+        {
+          "variant": "bounded",
+          "label": "原有限延长",
+          "completed": 48,
+          "unfinished": 42,
+          "completionDelta": 0,
+          "turnP95": 71.66666666666644,
+          "straightP95": 77.06666666666645,
+          "unservedTurns": 4.666666666666667,
+          "totalWait": 13020.966666666276,
+          "spillbackSeconds": 83.3666666666662,
+          "vetoes": 0
+        },
+        {
+          "variant": "guarded",
+          "label": "带对向等待约束",
+          "completed": 48,
+          "unfinished": 42,
+          "completionDelta": 0,
+          "turnP95": 65.70000000000012,
+          "straightP95": 79.36666666666643,
+          "unservedTurns": 4.666666666666667,
+          "totalWait": 13053.599999999611,
+          "spillbackSeconds": 83.3666666666662,
+          "vetoes": 8
+        }
+      ]
+    }
+  ],
+  "runs": 72,
+  "replayedRuns": 24
+}

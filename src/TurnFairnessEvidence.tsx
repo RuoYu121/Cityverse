@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import TurnFairnessAblationEvidence from './TurnFairnessAblationEvidence';
+import TurnGreenEvidence from './TurnGreenEvidence';
 import data from '../docs/experiments/turn-fairness/summary.json';
 import csv from '../docs/experiments/turn-fairness/comparison.csv?url';
 import configuration from '../docs/experiments/turn-fairness/results.json?url';
@@ -15,5 +16,6 @@ export default function TurnFairnessEvidence(){
  <p className="hint">策略参数：近线 {data.policy.distance} m，低速等待 {data.policy.wait} 秒；每绿灯阶段最多额外保留 {data.policy.greenExtension} 秒，自适应绿灯仍不超过 30 秒。新策略关闭时已重放历史结果；本批间距、冲突、守恒与清空切相检查均通过。</p>
  <div className="research-downloads"><a href={csv} download="cityverse-turn-fairness.csv">下载转向公平性 CSV</a><a href={configuration} download="cityverse-turn-fairness.json">下载公平性实验配置与记录</a></div>
  <TurnFairnessAblationEvidence/>
+ <TurnGreenEvidence/>
  </details>;
 }

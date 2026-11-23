@@ -59,6 +59,35 @@ describe('bounded turn fairness',()=>{
   expect(s.signals[12].yellow).toBeGreaterThan(0);
   expect(s.signals[12].turnHoldUntil).toBeUndefined();
  });
+ it('cancels an active extension when a serviceable opposing queue head reaches the limit',()=>{
+  const {s}=pair();
+  s.mode='adaptive';
+  s.signals[12].elapsed=7.9;
+  s.turnFairnessComponents={waitOrder:true,straightYield:true,greenExtension:true,opposingWaitLimit:12};
+  const opposing=car(5,[7,12],0,11.9);
+  s.cars.push(opposing,...[6,7,8].map((id,i)=>car(id,[7,12],(i+1)*5)));
+  s.step(.1);
+  expect(s.signals[12].yellow).toBe(0);
+  expect(s.signals[12].turnHoldUntil).toBeCloseTo(12);
+  expect(opposing.approachWait).toBeCloseTo(12);
+  s.step(.1);
+  expect(s.signals[12].yellow).toBe(2);
+  expect(s.signals[12].turnHoldVetoed).toBe(true);
+  expect(s.signals[12].turnHoldUntil).toBeUndefined();
+  expect(s.signals[12].axis).toBe(0);
+ });
+ it('does not use a blocked opposing queue head to veto an extension',()=>{
+  const {s}=pair();
+  s.mode='adaptive';
+  s.signals[12].elapsed=7.9;
+  s.turnFairnessComponents={waitOrder:true,straightYield:true,greenExtension:true,opposingWaitLimit:12};
+  s.cars.push(car(5,[7,12,11],0,20),{...car(6,[12,11]),p:entryProgress(12,11)});
+  s.cars.push(...[7,8,9,10].map((id,i)=>car(id,[17,12],i*5)));
+  s.step(.1);
+  expect(s.signals[12].yellow).toBe(0);
+  expect(s.signals[12].turnHoldVetoed).toBeUndefined();
+  expect(s.signals[12].turnHoldUntil).toBeCloseTo(12);
+ });
  it('resets local age after leaving either junction integrator',()=>{
   for(const following of [false,true]){const s=isolated();s.junctionFollowing=following;s.exitReservation=following?'shared':'exclusive';const c=car(1);c.crossing=makeCrossing(c);c.crossing.distance=c.crossing.length-.01;c.speed=4;c.approachWait=9;s.cars=[c];s.step(.1);expect(c.leg).toBe(1);expect(c.approachWait).toBe(0);}
  });

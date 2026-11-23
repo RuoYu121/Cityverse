@@ -16,6 +16,7 @@ export type TurnFairnessComponents = Readonly<{
   waitOrder: boolean;
   straightYield: boolean;
   greenExtension: boolean;
+  opposingWaitLimit?: number;
 }>;
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
 export function movement(c:Car):Movement {const next=c.path[c.leg+2];if(next===undefined)return 'straight';const a=road(c.path[c.leg],c.path[c.leg+1]),b=road(c.path[c.leg+1],next),angle=Math.atan2(a.dx*b.dz-a.dz*b.dx,a.dx*b.dx+a.dz*b.dz);return Math.abs(angle)<Math.PI/15?'straight':Math.abs(angle)>Math.PI*5/6?'uturn':angle>0?'right':'left';}
@@ -36,7 +37,7 @@ export type Crossing = {node:number;outKey:string|null;distance:number;length:nu
 export type Car = {id:number;path:number[];leg:number;p:number;speed:number;wait:number;born:number;entryWait:number;junctionWait?:number;approachWait?:number;lastRouteCheck?:number;lastReroute?:number;crossing?:Crossing};
 export type Demand = {id:number;at:number;start:number;end:number};
 type Pending = Demand & {path:number[]};
-export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string;turnHoldUntil?:number};
+export type Signal = {axis:0|1;elapsed:number;yellow:number;clearance:number;reason:string;turnHoldUntil?:number;turnHoldVetoed?:true};
 export type Metrics = {time:number;count:number;speed:number;congestion:number;wait:number;completed:number;trip:number;pending:number;generated:number;totalWait:number;entryWait:number;unfinished:number;reroutes:number};
 function bezier(points:Point[],t:number){const [a,b,c,d]=points,u=1-t;return {x:u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x,z:u*u*u*a.z+3*u*u*t*b.z+3*u*t*t*c.z+t*t*t*d.z};}
 export function makeCrossing(car:Car):Crossing {
@@ -98,7 +99,11 @@ export class Simulation {
   queues(id:number){const q=[0,0];for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id&&c.speed<1)q[laneAxis(c.path[c.leg],id)]++;return q;}
   occupied(node:number){return this.cars.some(c=>c.crossing?.node===node);}
   serviceDemand(id:number,counts=this.occupancy()){
-    const queue=[0,0],score=[0,0],blocked=[0,0],lanes=new Map<string,Car[]>();
+    const {queue,score,blocked}=this.evaluateDemand(id,counts);
+    return {queue,score,blocked};
+  }
+  private evaluateDemand(id:number,counts:Record<string,number>){
+    const queue=[0,0],score=[0,0],blocked=[0,0],oldestServiceableWait=[0,0],lanes=new Map<string,Car[]>();
     for(const c of this.cars)if(!c.crossing&&c.path[c.leg+1]===id){const key=this.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
     for(const lane of lanes.values()){
       const head=lane.reduce((a,b)=>a.p>b.p?a:b),axis=laneAxis(head.path[head.leg],id);
@@ -107,8 +112,9 @@ export class Simulation {
       const capacity=next===undefined?1:Math.floor((stopProgress(id,next)-entryProgress(id,next))/gapProgress(id,next))+1;
       if(out&&(this.roadClosed(out)||!this.exitAvailable(head)||(counts[out]??0)>=capacity)){blocked[axis]+=n;continue;}
       score[axis]+=n*(out?Math.max(0,1-(counts[out]??0)/capacity):1);
+      if(head.speed<1)oldestServiceableWait[axis]=Math.max(oldestServiceableWait[axis],head.approachWait??0);
     }
-    return {queue,score,blocked};
+    return {queue,score,blocked,oldestServiceableWait};
   }
   entryFree(key:string){const [from,to]=key.split('-').map(Number),entry=entryProgress(from,to),gap=gapProgress(from,to);return !this.cars.some(c=>c.crossing?c.crossing.outKey===key:this.key(c)===key&&c.p<entry+gap-EPS);}
   exitAvailable(c:Car){
@@ -160,8 +166,8 @@ export class Simulation {
     for(let i=0;i<this.signals.length;i++){
       const s=this.signals[i];
       if(s.yellow>0){s.yellow=Math.max(0,s.yellow-dt);if(s.yellow<EPS){s.yellow=0;s.clearance=2;}continue;}
-      if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;delete s.turnHoldUntil;}}continue;}
-      s.elapsed+=dt;const demand=this.serviceDemand(i,counts),q=demand.queue;
+      if(s.clearance>0){s.clearance=Math.max(0,s.clearance-dt);if(s.clearance<EPS){if(this.occupied(i)){s.clearance=dt;s.reason='等待路口内车辆驶离';}else{s.clearance=0;s.axis=s.axis===0?1:0;s.elapsed=0;delete s.turnHoldUntil;delete s.turnHoldVetoed;}}continue;}
+      s.elapsed+=dt;const demand=this.evaluateDemand(i,counts),q=demand.queue;
       const current=s.axis,other=1-current,capacityMode=this.adaptiveRule==='capacity';
       let why='';
       if(this.mode==='fixed'){if(s.elapsed>=18-EPS)why='固定时长结束';}
@@ -174,8 +180,16 @@ export class Simulation {
         }else if(q[other]>q[current]+1||(s.elapsed>=14-EPS&&q[current]===0&&q[other]>0))why='对向队列优先';
       }
       if(why&&this.turnFairness&&this.turnFairnessComponents?.greenExtension!==false&&this.mode==='adaptive'&&s.elapsed<30-EPS&&this.turnPriority(i)){
-        s.turnHoldUntil??=Math.min(30,s.elapsed+TURN_FAIRNESS.greenExtension);
-        if(s.elapsed<s.turnHoldUntil-EPS)why='';
+        const waitLimit=this.turnFairnessComponents?.opposingWaitLimit;
+        const hasBudget=s.turnHoldUntil===undefined||s.elapsed<s.turnHoldUntil-EPS;
+        if(hasBudget&&waitLimit!==undefined&&demand.oldestServiceableWait[other]>=waitLimit-EPS){
+          s.turnHoldVetoed=true;
+          delete s.turnHoldUntil;
+          why+='（对向队首等待已达延长阈值）';
+        }else{
+          s.turnHoldUntil??=Math.min(30,s.elapsed+TURN_FAIRNESS.greenExtension);
+          if(s.elapsed<s.turnHoldUntil-EPS)why='';
+        }
       }
       if(why){s.yellow=2;const axisName=current===0?'A 组':'B 组';s.reason=`${axisName}绿灯 ${s.elapsed.toFixed(1)} 秒；A/B 组队列 ${q[0]}/${q[1]}${this.mode==='adaptive'&&capacityMode?`，可服务评分 ${demand.score[0].toFixed(1)}/${demand.score[1].toFixed(1)}`:''}：${why}`;}
     }
