@@ -4,9 +4,7 @@ function smooth(points:Point[],closed:boolean,steps=8){const result:Point[]=[],c
 const outlineControls:Point[]=[[-165,-70],[-132,-139],[-57,-152],[43,-143],[122,-119],[160,-80],[165,-22],[155,18],[147,47],[152,70],[147,96],[166,132],[117,169],[34,176],[-56,166],[-124,134],[-159,75],[-174,0]].map(([x,z])=>({x,z}));
 export const terrainOutline=smooth(outlineControls,true);
 export const shoreline=terrainOutline.slice(5*8,12*8+1);
-const outerBay=smooth([[160,-80],[190,-63],[210,-14],[216,46],[204,105],[181,151],[144,170],[117,169]].map(([x,z])=>({x,z})),false);
-export const bayOutline=[...outerBay,...shoreline.slice(1,-1).reverse()];
-export type Surface={points:Point[];top:number;depth:number;color:string;kind:'terrain'|'paving'|'grass'|'water'};
+export type Surface={points:Point[];top:number;depth:number;color:string;kind:'terrain'|'paving'|'grass'};
 export type Parcel={id:number;nodes:number[];points:Point[];curb:Point[];interior:Point[];center:Point;area:number;site:FittedSite|null};
 const ordered=outgoing.map(list=>list.slice().sort((a,b)=>Math.atan2(a.dz,a.dx)-Math.atan2(b.dz,b.dx)).map(e=>e.to));
 const used=new Set<string>(),faces:number[][]=[];
@@ -17,7 +15,6 @@ for(const edge of edges){if(used.has(edge.key))continue;const face:number[]=[];l
 export const parcels:Parcel[]=faces.map((ids,id)=>{const points=ids.map(i=>nodes[i]),curb=insetPolygon(points,5.2),interior=insetPolygon(points,8),center=centroid(points);return{id,nodes:ids,points,curb,interior,center,area:polygonArea(points),site:fittedSite(interior)};});
 export const surfaces:Surface[]=[
  {points:terrainOutline,top:-.08,depth:4.3,color:'#2a4147',kind:'terrain'},
- {points:terrainOutline,top:.04,depth:.15,color:'#718270',kind:'grass'},
- {points:bayOutline,top:-1.2,depth:.18,color:'#337e8c',kind:'water'}
+ {points:terrainOutline,top:.04,depth:.15,color:'#718270',kind:'grass'}
 ];
 export function roadClear(point:Point,radius=1){return edges.every(e=>distanceToSegment(point,nodes[e.from],nodes[e.to])>5.1+radius);}

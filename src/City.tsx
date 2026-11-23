@@ -11,6 +11,7 @@ import {nodes,edges,lanePoint,carPose,entryProgress,stopProgress,laneAxis} from 
 import {junctionRadii} from './network';
 import {districtModels,citySurfaces,type Kind,type Part} from './cityModels';
 import {dayState,type DaylightMode} from './dayCycle';
+import Ocean from './Ocean';
 function Shape({kind}:{kind:Kind}){
  const geometry=useMemo(()=>{
   if(kind==='stone')return new RoundedBoxGeometry(1,1,1,2,.035);
@@ -37,9 +38,9 @@ const SurfaceBatch=memo(function SurfaceBatch({kind}:{kind:typeof citySurfaces[n
   const pieces=citySurfaces.filter(s=>s.kind===kind).map(s=>{const shape=new ThreeShape(s.points.map(p=>new Vector2(p.x,-p.z))),g=new ExtrudeGeometry(shape,{depth:s.depth,bevelEnabled:false,steps:1});g.rotateX(-Math.PI/2);g.translate(0,s.top-s.depth,0);const color=new Color(s.color),count=g.getAttribute('position').count,colors=new Float32Array(count*3);for(let i=0;i<count;i++){colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;}g.setAttribute('color',new Float32BufferAttribute(colors,3));return g;});
   const merged=mergeGeometries(pieces)!;pieces.forEach(g=>g.dispose());return merged;
  },[kind]);useEffect(()=>()=>geometry.dispose(),[geometry]);
- return <mesh geometry={geometry} receiveShadow castShadow={kind==='terrain'}>{kind==='water'?<meshPhysicalMaterial vertexColors roughness={.2} metalness={.3} clearcoat={1}/>:<meshStandardMaterial vertexColors roughness={.9}/>}</mesh>;
+ return <mesh geometry={geometry} receiveShadow castShadow={kind==='terrain'}><meshStandardMaterial vertexColors roughness={.9}/></mesh>;
 });
-const Town=memo(function Town(){return <>{(['terrain','paving','grass','water'] as const).map(k=><SurfaceBatch key={k} kind={k}/>)}{(Object.keys(districtModels) as Kind[]).filter(k=>districtModels[k].length).map(k=><StaticBatch key={k} kind={k} parts={districtModels[k]}/>)}<StreetLightPools/></>;});
+const Town=memo(function Town(){return <>{(['terrain','paving','grass'] as const).map(k=><SurfaceBatch key={k} kind={k}/>)}{(Object.keys(districtModels) as Kind[]).filter(k=>districtModels[k].length).map(k=><StaticBatch key={k} kind={k} parts={districtModels[k]}/>)}<StreetLightPools/></>;});
 function StreetLightPools(){
  const ref=useRef<InstancedMesh>(null),material=useRef<MeshBasicMaterial>(null);
  const texture=useMemo(()=>{const size=64,data=new Uint8Array(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4,r=Math.hypot((x+.5)/size*2-1,(y+.5)/size*2-1);data[i]=data[i+1]=data[i+2]=255;data[i+3]=Math.round(Math.max(0,1-r)**2*255);}const t=new DataTexture(data,size,size,RGBAFormat);t.needsUpdate=true;return t;},[]);
@@ -50,8 +51,8 @@ function StreetLightPools(){
 }
 const Lighting=memo(function Lighting(){
  const {gl,scene,invalidate}=useThree(),elapsed=useCity(s=>s.dayElapsed),mode=useCity(s=>s.daylightMode),running=useCity(s=>s.running);
- const hemisphere=useRef<HemisphereLight>(null),sun=useRef<DirectionalLight>(null),fill=useRef<DirectionalLight>(null),ground=useRef<MeshStandardMaterial>(null);
- const palette=useMemo(()=>({night:new Color('#081723'),day:new Color('#263f46'),dusk:new Color('#805b55'),moon:new Color('#a6c8df'),sun:new Color('#ffedcf'),warm:new Color('#ffb36f'),groundNight:new Color('#06101c'),groundDay:new Color('#142830'),target:new Color()}),[]);
+ const hemisphere=useRef<HemisphereLight>(null),sun=useRef<DirectionalLight>(null),fill=useRef<DirectionalLight>(null);
+ const palette=useMemo(()=>({night:new Color('#081723'),day:new Color('#263f46'),dusk:new Color('#805b55'),moon:new Color('#a6c8df'),sun:new Color('#ffedcf'),warm:new Color('#ffb36f'),target:new Color()}),[]);
  // The light direction stays fixed, so changing its brightness reuses the shadow map.
  useEffect(()=>{const previous=gl.shadowMap.autoUpdate;gl.shadowMap.autoUpdate=false;gl.shadowMap.needsUpdate=true;invalidate();return()=>{gl.shadowMap.autoUpdate=previous;gl.shadowMap.needsUpdate=true;};},[gl,invalidate]);
  useEffect(()=>{const generator=new PMREMGenerator(gl),room=new RoomEnvironment(),environment=generator.fromScene(room,.04),previous=scene.environment,previousIntensity=scene.environmentIntensity;scene.environment=environment.texture;scene.environmentIntensity=.08+.22*dayState(0).daylight;room.dispose();generator.dispose();invalidate();return()=>{scene.environment=previous;scene.environmentIntensity=previousIntensity;environment.dispose();};},[gl,scene,invalidate]);
@@ -67,10 +68,9 @@ const Lighting=memo(function Lighting(){
   sun.current!.intensity=scalar(sun.current!.intensity,.55+2.15*day.daylight);
   color(sun.current!.color,palette.target.copy(palette.moon).lerp(palette.sun,day.daylight).lerp(palette.warm,day.twilight*.8));
   fill.current!.intensity=scalar(fill.current!.intensity,.45+.15*day.daylight);
-  color(ground.current!.color,palette.target.copy(palette.groundNight).lerp(palette.groundDay,day.daylight));
   if(state.running||pending)invalidate();
  });
- return <><hemisphereLight name="ambient-sky" ref={hemisphere} args={['#d8eeef','#63776a',.7]}/><directionalLight name="sun-light" ref={sun} castShadow position={[-145,245,128]} intensity={2.1} color="#ffedcf" shadow-mapSize={[2048,2048]} shadow-camera-left={-250} shadow-camera-right={250} shadow-camera-top={250} shadow-camera-bottom={-250} shadow-camera-near={1} shadow-camera-far={650} shadow-bias={-.00015} shadow-normalBias={.08}/><directionalLight ref={fill} position={[60,65,-80]} intensity={.55} color="#a7d4df"/><mesh position={[0,-4.5,0]} rotation={[-Math.PI/2,0,0]} receiveShadow><planeGeometry args={[2400,2400]}/><meshStandardMaterial ref={ground} color="#142830" roughness={1}/></mesh></>;
+ return <><hemisphereLight name="ambient-sky" ref={hemisphere} args={['#d8eeef','#63776a',.7]}/><directionalLight name="sun-light" ref={sun} castShadow position={[-145,245,128]} intensity={2.1} color="#ffedcf" shadow-mapSize={[2048,2048]} shadow-camera-left={-250} shadow-camera-right={250} shadow-camera-top={250} shadow-camera-bottom={-250} shadow-camera-near={1} shadow-camera-far={650} shadow-bias={-.00015} shadow-normalBias={.08}/><directionalLight ref={fill} position={[60,65,-80]} intensity={.55} color="#a7d4df"/></>;
 });
 function Traffic(){
  const running=useCity(s=>s.running),invalidate=useThree(s=>s.invalidate);
@@ -105,7 +105,7 @@ function CameraRig({view}:{view:number}){
 }
 const City=memo(function City(){
  const route=useCity(s=>s.route),selected=useCity(s=>s.selected),incident=useCity(s=>s.sim.incident('12-13')), revision=useCity(s=>s.revision);const elapsed=useCity(s=>s.dayElapsed),daylightMode=useCity(s=>s.daylightMode),day=dayState(elapsed,daylightMode),[view,setView]=useState(0);const sim=useCity.getState().sim;void revision;
- return <><div className="city-toolbar"><span className="city-clock" title="运行 5 分钟为一天；06:00 熄灯，18:00 开灯"><span>{daylightMode==='auto'?'城市时间':'预览时间'}</span><b data-testid="city-clock">{day.time}</b><small>{day.lampsOn?'路灯开':'路灯关'}</small></span><button onClick={()=>setView(v=>v+3)}>复位视角</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+(v%3===1?0:1))}>{view%3===1?'城市透视':'俯视路网'}</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+2)}>街区近景</button><select aria-label="昼夜模式" value={daylightMode} onChange={e=>useCity.getState().setDaylightMode(e.target.value as DaylightMode)}><option value="auto">自动昼夜</option><option value="day">日景预览</option><option value="night">夜景预览</option></select></div><Canvas frameloop="demand" shadows camera={{position:[290,310,315],fov:45,near:.5,far:1700}} dpr={[1,1.5]} gl={{antialias:true,toneMapping:ACESFilmicToneMapping}} onCreated={({gl})=>{gl.shadowMap.type=PCFSoftShadowMap;gl.toneMappingExposure=.9;}}><color attach="background" args={['#20353f']}/><fog attach="fog" args={['#20353f',650,1300]}/><Lighting/><Town/><Traffic/>
+ return <><div className="city-toolbar"><span className="city-clock" title="运行 5 分钟为一天；06:00 熄灯，18:00 开灯"><span>{daylightMode==='auto'?'城市时间':'预览时间'}</span><b data-testid="city-clock">{day.time}</b><small>{day.lampsOn?'路灯开':'路灯关'}</small></span><button onClick={()=>setView(v=>v+3)}>复位视角</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+(v%3===1?0:1))}>{view%3===1?'城市透视':'俯视路网'}</button><button onClick={()=>setView(v=>Math.floor(v/3)*3+2)}>街区近景</button><select aria-label="昼夜模式" value={daylightMode} onChange={e=>useCity.getState().setDaylightMode(e.target.value as DaylightMode)}><option value="auto">自动昼夜</option><option value="day">日景预览</option><option value="night">夜景预览</option></select></div><Canvas frameloop="demand" shadows camera={{position:[290,310,315],fov:45,near:.5,far:1700}} dpr={[1,1.5]} gl={{antialias:true,toneMapping:ACESFilmicToneMapping}} onCreated={({gl})=>{gl.shadowMap.type=PCFSoftShadowMap;gl.toneMappingExposure=.9;}}><color attach="background" args={['#20353f']}/><fog attach="fog" args={['#20353f',650,1300]}/><Lighting/><Ocean/><Town/><Traffic/>
  {nodes.map(n=><mesh key={n.id} position={[n.x,.28,n.z]} rotation={[-Math.PI/2,0,0]} onClick={e=>{e.stopPropagation();useCity.setState({selected:n.id});}}><circleGeometry args={[3.4,24]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/><mesh><ringGeometry args={[selected===n.id?2.7:1.2,selected===n.id?3.1:1.5,24]}/><meshBasicMaterial color={selected===n.id?'#f5cc8a':'#507683'} transparent opacity={selected===n.id?.9:.45}/></mesh></mesh>)}
  {edges.map(e=>{const start=lanePoint(e.from,e.to,entryProgress(e.from,e.to)),end=lanePoint(e.from,e.to,stopProgress(e.from,e.to)),highlight=sim.activeEvents(e.key),isClosed=highlight.some(x=>x.type==='closure');return <group key={e.key}><mesh position={[(start.x+end.x)/2,.45,(start.z+end.z)/2]} rotation={[0,Math.atan2(e.dx,e.dz),0]} onClick={event=>{event.stopPropagation();useCity.setState({selectedRoad:e.key});}}><boxGeometry args={[3.2,.3,Math.hypot(end.x-start.x,end.z-start.z)]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>{(highlight.length>0||(incident&&e.key==='12-13'))&&<Line points={[[start.x,.42,start.z],[end.x,.42,end.z]]} color={isClosed?'#ff5c64':'#f6bb63'} lineWidth={5}/>}</group>})}
  {route.length>1&&<Line points={route.map(i=>[nodes[i].x,.35,nodes[i].z] as [number,number,number])} color="#a8ff6a" lineWidth={4}/>}
