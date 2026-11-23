@@ -5,6 +5,14 @@ import {Simulation,makeCrossing,type Car} from './simulation';
 import {junctionDiagnostics} from './junctionDiagnostics';
 
 describe('adjacent junction inputs and paired experiments',()=>{
+ it('reuses the same seeded route choices at the higher demand level',()=>{
+  const base=multiDemand('spillback',2032),high=multiDemand('spillback',2032,1);
+  expect(high).toHaveLength(90);
+  expect(high.map(d=>d.at)).toEqual(Array.from({length:90},(_,i)=>i));
+  expect(high.slice(0,base.length).map(d=>d.path)).toEqual(base.map(d=>d.path));
+  expect(high).toEqual(multiDemand('outlet',2032,1));
+  expect(()=>multiDemand('turns',2032,0)).toThrow();
+ });
  it('uses actual roads through the four core junctions and reproducible departures',()=>{
   for(const cfg of multiScenarios){const a=multiDemand(cfg.id,2026);expect(a).toHaveLength(60);expect(a).toEqual(multiDemand(cfg.id,2026));expect(a).not.toEqual(multiDemand(cfg.id,2027));
    for(const d of a){expect(d.path.slice(1,-1).every(n=>multiSettings.core.some(id=>id===n))).toBe(true);expect(d.path.slice(1,-1).length).toBeGreaterThanOrEqual(2);for(let i=1;i<d.path.length;i++)expect(road(d.path[i-1],d.path[i]).length).toBeGreaterThan(0);}

@@ -1,13 +1,17 @@
-import {TURN_FAIRNESS,movement,type Simulation,type Mode} from './simulation';
+import {TURN_FAIRNESS,movement,type Simulation,type Mode,type TurnFairnessComponents} from './simulation';
 import {road,stopProgress} from './network';
 import {multiSettings,multiScenarios,multiDemand,runMultiCase,type MultiScenario} from './multiJunctionResearch';
 import {percentile95,stats} from './experiments';
 
 export const fairCohorts=[{id:'reference',label:'原对照种子',seeds:[2026,2027,2028]},{id:'validation',label:'新增验证种子',seeds:[2029,2030,2031]}] as const;
 export const fairVariants=[{id:'original',label:'原规则',group:'original',turnFairness:false},{id:'combined',label:'组合规则',group:'combined',turnFairness:false},{id:'fair',label:'组合 + 转向保护',group:'combined',turnFairness:true}] as const;
-export function runFairnessCase(scenario:MultiScenario,seed:number,mode:Mode,variant:typeof fairVariants[number]){
+export function runFairnessCase(
+ scenario:MultiScenario,seed:number,mode:Mode,
+ variant:{id:string;group:'original'|'combined';turnFairness:boolean},
+ options:{interval?:number;turnFairnessComponents?:TurnFairnessComponents}={},
+){
  const ages=new Map<string,number>(),served=new Set<string>(),turnWaits:number[]=[],straightWaits:number[]=[];let lastSim:Simulation|undefined,protectedTime=0;
- const row=runMultiCase(scenario,seed,variant.group,mode,{turnFairness:variant.turnFairness,onStep:sim=>{
+ const row=runMultiCase(scenario,seed,variant.group,mode,{...options,turnFairness:variant.turnFairness,onStep:sim=>{
   lastSim=sim;
   for(const c of sim.cars){const from=c.path[c.leg],to=c.path[c.leg+1],key=`${c.id}-${c.leg}`;if(!multiSettings.core.some(n=>n===to))continue;
    if(!c.crossing&&c.speed<1&&(stopProgress(from,to)-c.p)*road(from,to).length<=TURN_FAIRNESS.distance+1e-8)ages.set(key,(ages.get(key)??0)+multiSettings.step);

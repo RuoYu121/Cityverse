@@ -39,6 +39,26 @@ describe('bounded turn fairness',()=>{
  it('keeps maximum adaptive green and fixed timing unchanged',()=>{
   for(const [mode,elapsed] of [['adaptive',29.9],['fixed',17.9]] as const){const {s}=pair();s.mode=mode;s.signals[12].elapsed=elapsed;s.step(.1);expect(s.signals[12].yellow).toBeGreaterThan(0);}
  });
+ it('isolates near-line ranking while straight yielding and green extension are disabled',()=>{
+  for(const waitOrder of [false,true]){
+   const {s,turn,straight}=pair();
+   s.turnFairnessComponents={waitOrder,straightYield:false,greenExtension:false};
+   turn.p=stopProgress(13,12);
+   straight.junctionWait=10;
+   expect(s.yieldsToTurn(straight)).toBe(false);
+   s.step(.1);
+   expect(s.cars.filter(c=>c.crossing).map(c=>c.id)).toEqual([waitOrder?turn.id:straight.id]);
+  }
+ });
+ it('disables green extension independently of straight yielding',()=>{
+  const {s,straight}=pair();s.mode='adaptive';s.signals[12].elapsed=7.9;
+  s.turnFairnessComponents={waitOrder:false,straightYield:true,greenExtension:false};
+  s.cars.push(...[5,6,7,8].map((id,i)=>car(id,[7,12],i*5)));
+  expect(s.yieldsToTurn(straight)).toBe(true);
+  s.step(.1);
+  expect(s.signals[12].yellow).toBeGreaterThan(0);
+  expect(s.signals[12].turnHoldUntil).toBeUndefined();
+ });
  it('resets local age after leaving either junction integrator',()=>{
   for(const following of [false,true]){const s=isolated();s.junctionFollowing=following;s.exitReservation=following?'shared':'exclusive';const c=car(1);c.crossing=makeCrossing(c);c.crossing.distance=c.crossing.length-.01;c.speed=4;c.approachWait=9;s.cars=[c];s.step(.1);expect(c.leg).toBe(1);expect(c.approachWait).toBe(0);}
  });

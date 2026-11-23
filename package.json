@@ -13,7 +13,8 @@
     "sumo:run": "python scripts/run-sumo.py",
     "research:junction": "node scripts/calibrate-junction.mjs",
     "research:network": "node scripts/research-network.mjs",
-    "research:fairness": "node scripts/research-turn-fairness.mjs"
+    "research:fairness": "node scripts/research-turn-fairness.mjs",
+    "research:fairness-ablation": "node scripts/research-turn-ablation.mjs"
   },
   "dependencies": {
     "@react-three/fiber": "^9.4.0",

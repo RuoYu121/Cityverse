@@ -1,0 +1,1998 @@
+{
+  "schema": "turn-fairness-ablation-v1",
+  "policy": {
+    "version": "near-line-v1",
+    "distance": 1,
+    "wait": 4,
+    "greenExtension": 4
+  },
+  "settings": {
+    "networkVersion": "organic-v1",
+    "core": [
+      6,
+      7,
+      11,
+      12
+    ],
+    "seeds": [
+      2029,
+      2030,
+      2031,
+      2032,
+      2033,
+      2034
+    ],
+    "demandSeconds": 90,
+    "drainSeconds": 180,
+    "step": 0.1,
+    "interval": 1.5,
+    "model": "idm-plus",
+    "routing": "distance",
+    "adaptiveRule": "capacity",
+    "signal": "adaptive"
+  },
+  "cohorts": [
+    {
+      "id": "previous",
+      "label": "前轮验证组",
+      "seeds": [
+        2029,
+        2030,
+        2031
+      ]
+    },
+    {
+      "id": "new",
+      "label": "新增种子组",
+      "seeds": [
+        2032,
+        2033,
+        2034
+      ]
+    }
+  ],
+  "demandLevels": [
+    {
+      "interval": 1.5,
+      "label": "每次 60 辆"
+    },
+    {
+      "interval": 1,
+      "label": "每次 90 辆"
+    }
+  ],
+  "factors": [
+    {
+      "key": "waitOrder",
+      "label": "按近线等待排序"
+    },
+    {
+      "key": "straightYield",
+      "label": "直行为转向让行"
+    },
+    {
+      "key": "greenExtension",
+      "label": "有限延长绿灯"
+    }
+  ],
+  "combinations": [
+    {
+      "id": 0,
+      "label": "组合规则"
+    },
+    {
+      "id": 1,
+      "label": "排序"
+    },
+    {
+      "id": 2,
+      "label": "让行"
+    },
+    {
+      "id": 3,
+      "label": "排序 + 让行"
+    },
+    {
+      "id": 4,
+      "label": "延长绿灯"
+    },
+    {
+      "id": 5,
+      "label": "排序 + 延长绿灯"
+    },
+    {
+      "id": 6,
+      "label": "让行 + 延长绿灯"
+    },
+    {
+      "id": 7,
+      "label": "完整转向保护"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "corridor",
+      "label": "相邻路口走廊",
+      "hold": null
+    },
+    {
+      "id": "turns",
+      "label": "混合转向",
+      "hold": null
+    },
+    {
+      "id": "outlet",
+      "label": "集中出口参照",
+      "hold": null
+    },
+    {
+      "id": "spillback",
+      "label": "下游回堵与恢复",
+      "hold": {
+        "node": 13,
+        "start": 30,
+        "end": 150
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "cohort": "previous",
+      "scenario": "corridor",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1767.366666666682,
+          "p95": 21.233333333333366,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1712.3000000000145,
+          "p95": 18.699999999999996,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 2,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1767.366666666682,
+          "p95": 21.233333333333366,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1712.3000000000145,
+          "p95": 18.699999999999996,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 4,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1727.4333333333489,
+          "p95": 20.40000000000002,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1682.866666666682,
+          "p95": 18.599999999999994,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 6,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1727.4333333333489,
+          "p95": 20.40000000000002,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 7,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1682.866666666682,
+          "p95": 18.599999999999994,
+          "servedTurns": 114,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": -49.81666666666725,
+          "p95Delta": -2.1666666666666976,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": -34.683333333332975,
+          "p95Delta": -0.4666666666666733,
+          "unservedDelta": 0
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "corridor",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 90,
+          "unfinished": 0,
+          "totalWait": 4765.966666666638,
+          "p95": 19.066666666666666,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 89.66666666666667,
+          "unfinished": 0.3333333333333333,
+          "totalWait": 4821.433333333301,
+          "p95": 17.366666666666642,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 2,
+          "completed": 90,
+          "unfinished": 0,
+          "totalWait": 4765.966666666638,
+          "p95": 19.066666666666666,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 89.66666666666667,
+          "unfinished": 0.3333333333333333,
+          "totalWait": 4821.433333333301,
+          "p95": 17.366666666666642,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 4,
+          "completed": 90,
+          "unfinished": 0,
+          "totalWait": 4765.966666666638,
+          "p95": 19.066666666666666,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 89.66666666666667,
+          "unfinished": 0.3333333333333333,
+          "totalWait": 4821.433333333301,
+          "p95": 17.366666666666642,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 6,
+          "completed": 90,
+          "unfinished": 0,
+          "totalWait": 4765.966666666638,
+          "p95": 19.066666666666666,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 7,
+          "completed": 89.66666666666667,
+          "unfinished": 0.3333333333333333,
+          "totalWait": 4821.433333333301,
+          "p95": 17.366666666666642,
+          "servedTurns": 168,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.3333333333333333,
+          "totalWaitDelta": 55.466666666662604,
+          "p95Delta": -1.7000000000000242,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "turns",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 52.333333333333336,
+          "unfinished": 7.666666666666667,
+          "totalWait": 5629.533333333234,
+          "p95": 40.16666666666696,
+          "servedTurns": 344,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 54,
+          "unfinished": 6,
+          "totalWait": 5410.433333333248,
+          "p95": 39.36666666666696,
+          "servedTurns": 347,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 2,
+          "completed": 54,
+          "unfinished": 6,
+          "totalWait": 5401.799999999911,
+          "p95": 38.1333333333336,
+          "servedTurns": 347,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 3,
+          "completed": 53.333333333333336,
+          "unfinished": 6.666666666666667,
+          "totalWait": 5437.933333333246,
+          "p95": 40.70000000000031,
+          "servedTurns": 346,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 1
+        },
+        {
+          "combination": 4,
+          "completed": 52,
+          "unfinished": 8,
+          "totalWait": 5677.733333333228,
+          "p95": 40.2000000000003,
+          "servedTurns": 341,
+          "unservedNearLineTurns": 1.6666666666666667,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 5,
+          "completed": 53.333333333333336,
+          "unfinished": 6.666666666666667,
+          "totalWait": 5648.133333333236,
+          "p95": 40.60000000000031,
+          "servedTurns": 346,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 1
+        },
+        {
+          "combination": 6,
+          "completed": 54,
+          "unfinished": 6,
+          "totalWait": 5438.63333333324,
+          "p95": 38.300000000000274,
+          "servedTurns": 349,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 7,
+          "completed": 52.666666666666664,
+          "unfinished": 7.333333333333333,
+          "totalWait": 5561.699999999905,
+          "p95": 37.13333333333359,
+          "servedTurns": 347,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 0.3333333333333333
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.25,
+          "totalWaitDelta": -22.374999999994316,
+          "p95Delta": 0.25000000000000355,
+          "unservedDelta": -0.4166666666666667
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.5833333333333334,
+          "totalWaitDelta": -131.44166666666047,
+          "p95Delta": -1.5166666666666881,
+          "unservedDelta": -0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.4166666666666667,
+          "totalWaitDelta": 111.62499999999295,
+          "p95Delta": -0.5333333333333409,
+          "unservedDelta": 0.25
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "turns",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 39.666666666666664,
+          "unfinished": 50.333333333333336,
+          "totalWait": 13076.43333333295,
+          "p95": 43.50000000000035,
+          "servedTurns": 303,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 38.333333333333336,
+          "unfinished": 51.666666666666664,
+          "totalWait": 13443.433333332934,
+          "p95": 48.36666666666696,
+          "servedTurns": 296,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": -1.3333333333333333
+        },
+        {
+          "combination": 2,
+          "completed": 38,
+          "unfinished": 52,
+          "totalWait": 13194.933333332947,
+          "p95": 40.70000000000031,
+          "servedTurns": 300,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": -1.6666666666666667
+        },
+        {
+          "combination": 3,
+          "completed": 37.333333333333336,
+          "unfinished": 52.666666666666664,
+          "totalWait": 13526.999999999598,
+          "p95": 35.23333333333357,
+          "servedTurns": 286,
+          "unservedNearLineTurns": 6,
+          "completionDelta": -2.3333333333333335
+        },
+        {
+          "combination": 4,
+          "completed": 44.333333333333336,
+          "unfinished": 45.666666666666664,
+          "totalWait": 12522.29999999964,
+          "p95": 46.50000000000039,
+          "servedTurns": 327,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": 4.666666666666667
+        },
+        {
+          "combination": 5,
+          "completed": 43.666666666666664,
+          "unfinished": 46.333333333333336,
+          "totalWait": 12727.266666666297,
+          "p95": 44.50000000000036,
+          "servedTurns": 329,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": 4
+        },
+        {
+          "combination": 6,
+          "completed": 42,
+          "unfinished": 48,
+          "totalWait": 12765.199999999631,
+          "p95": 45.16666666666705,
+          "servedTurns": 313,
+          "unservedNearLineTurns": 7,
+          "completionDelta": 2.3333333333333335
+        },
+        {
+          "combination": 7,
+          "completed": 38.666666666666664,
+          "unfinished": 51.333333333333336,
+          "totalWait": 13273.39999999961,
+          "p95": 38.06666666666694,
+          "servedTurns": 295,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": -1
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -1.5,
+          "totalWaitDelta": 353.0583333333175,
+          "p95Delta": -2.4250000000000647,
+          "unservedDelta": -0.25
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -2.5,
+          "totalWaitDelta": 247.7749999999904,
+          "p95Delta": -5.925000000000054,
+          "unservedDelta": 0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 3.8333333333333335,
+          "totalWaitDelta": -488.40833333331176,
+          "p95Delta": 1.6083333333333865,
+          "unservedDelta": 0.25
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "outlet",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 57.333333333333336,
+          "unfinished": 2.6666666666666665,
+          "totalWait": 4507.299999999942,
+          "p95": 30.100000000000154,
+          "servedTurns": 281,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 59,
+          "unfinished": 1,
+          "totalWait": 4410.166666666616,
+          "p95": 27.43333333333345,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 2,
+          "completed": 59.333333333333336,
+          "unfinished": 0.6666666666666666,
+          "totalWait": 4127.933333333297,
+          "p95": 27.40000000000012,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 2
+        },
+        {
+          "combination": 3,
+          "completed": 58.333333333333336,
+          "unfinished": 1.6666666666666667,
+          "totalWait": 4316.266666666622,
+          "p95": 30.433333333333497,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 1
+        },
+        {
+          "combination": 4,
+          "completed": 57.333333333333336,
+          "unfinished": 2.6666666666666665,
+          "totalWait": 4435.099999999946,
+          "p95": 32.166666666666856,
+          "servedTurns": 282,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 59,
+          "unfinished": 1,
+          "totalWait": 4401.466666666616,
+          "p95": 28.400000000000134,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 6,
+          "completed": 59.666666666666664,
+          "unfinished": 0.3333333333333333,
+          "totalWait": 4120.6666666666315,
+          "p95": 29.60000000000015,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 2.3333333333333335
+        },
+        {
+          "combination": 7,
+          "completed": 59,
+          "unfinished": 1,
+          "totalWait": 4309.499999999953,
+          "p95": 32.733333333333526,
+          "servedTurns": 284,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 1.6666666666666667
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.4166666666666667,
+          "totalWaitDelta": 61.59999999999744,
+          "p95Delta": -0.06666666666666761,
+          "unservedDelta": -0.08333333333333333
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.9166666666666666,
+          "totalWaitDelta": -219.9166666666542,
+          "p95Delta": 0.516666666666674,
+          "unservedDelta": -0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.25,
+          "totalWaitDelta": -23.733333333332933,
+          "p95Delta": 1.8833333333333602,
+          "unservedDelta": -0.08333333333333333
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "outlet",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 58,
+          "unfinished": 32,
+          "totalWait": 10800.899999999732,
+          "p95": 46.100000000000385,
+          "servedTurns": 304,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 56.666666666666664,
+          "unfinished": 33.333333333333336,
+          "totalWait": 10928.366666666383,
+          "p95": 43.20000000000035,
+          "servedTurns": 300,
+          "unservedNearLineTurns": 5.333333333333333,
+          "completionDelta": -1.3333333333333333
+        },
+        {
+          "combination": 2,
+          "completed": 57.666666666666664,
+          "unfinished": 32.333333333333336,
+          "totalWait": 10848.766666666397,
+          "p95": 40.66666666666698,
+          "servedTurns": 298,
+          "unservedNearLineTurns": 4,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 3,
+          "completed": 56.333333333333336,
+          "unfinished": 33.666666666666664,
+          "totalWait": 10984.29999999972,
+          "p95": 48.56666666666708,
+          "servedTurns": 300,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": -1.6666666666666667
+        },
+        {
+          "combination": 4,
+          "completed": 59.333333333333336,
+          "unfinished": 30.666666666666668,
+          "totalWait": 10714.899999999734,
+          "p95": 43.900000000000354,
+          "servedTurns": 314,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": 1.3333333333333333
+        },
+        {
+          "combination": 5,
+          "completed": 57.666666666666664,
+          "unfinished": 32.333333333333336,
+          "totalWait": 10677.299999999736,
+          "p95": 40.03333333333364,
+          "servedTurns": 308,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 6,
+          "completed": 57,
+          "unfinished": 33,
+          "totalWait": 10969.199999999726,
+          "p95": 39.43333333333362,
+          "servedTurns": 297,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": -1
+        },
+        {
+          "combination": 7,
+          "completed": 58,
+          "unfinished": 32,
+          "totalWait": 10801.566666666398,
+          "p95": 44.600000000000364,
+          "servedTurns": 311,
+          "unservedNearLineTurns": 3,
+          "completionDelta": 0
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.8333333333333334,
+          "totalWaitDelta": 14.441666666660998,
+          "p95Delta": 1.5750000000000224,
+          "unservedDelta": -0.16666666666666666
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.6666666666666666,
+          "totalWaitDelta": 120.59166666666367,
+          "p95Delta": 0.008333333333333451,
+          "unservedDelta": -1
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.8333333333333334,
+          "totalWaitDelta": -99.84166666665942,
+          "p95Delta": -2.6416666666667044,
+          "unservedDelta": -0.5
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "spillback",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 42.333333333333336,
+          "unfinished": 17.666666666666668,
+          "totalWait": 7224.966666666477,
+          "p95": 74.59999999999998,
+          "servedTurns": 236,
+          "unservedNearLineTurns": 2.6666666666666665,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 43,
+          "unfinished": 17,
+          "totalWait": 7184.533333333148,
+          "p95": 78.0666666666665,
+          "servedTurns": 243,
+          "unservedNearLineTurns": 2,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 2,
+          "completed": 42,
+          "unfinished": 18,
+          "totalWait": 7224.89999999981,
+          "p95": 81.53333333333298,
+          "servedTurns": 237,
+          "unservedNearLineTurns": 2.3333333333333335,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 3,
+          "completed": 41.666666666666664,
+          "unfinished": 18.333333333333332,
+          "totalWait": 7225.499999999808,
+          "p95": 74.7666666666666,
+          "servedTurns": 242,
+          "unservedNearLineTurns": 2.6666666666666665,
+          "completionDelta": -0.6666666666666666
+        },
+        {
+          "combination": 4,
+          "completed": 40.666666666666664,
+          "unfinished": 19.333333333333332,
+          "totalWait": 7282.33333333314,
+          "p95": 74.59999999999998,
+          "servedTurns": 234,
+          "unservedNearLineTurns": 3.3333333333333335,
+          "completionDelta": -1.6666666666666667
+        },
+        {
+          "combination": 5,
+          "completed": 42.666666666666664,
+          "unfinished": 17.333333333333332,
+          "totalWait": 7220.933333333145,
+          "p95": 78.0666666666665,
+          "servedTurns": 241,
+          "unservedNearLineTurns": 2.3333333333333335,
+          "completionDelta": 0.3333333333333333
+        },
+        {
+          "combination": 6,
+          "completed": 42,
+          "unfinished": 18,
+          "totalWait": 7249.166666666476,
+          "p95": 86.56666666666602,
+          "servedTurns": 237,
+          "unservedNearLineTurns": 2.3333333333333335,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 7,
+          "completed": 41.666666666666664,
+          "unfinished": 18.333333333333332,
+          "totalWait": 7259.833333333142,
+          "p95": 74.7666666666666,
+          "servedTurns": 238,
+          "unservedNearLineTurns": 2.6666666666666665,
+          "completionDelta": -0.6666666666666666
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.5,
+          "totalWaitDelta": -22.641666666664758,
+          "p95Delta": -2.9083333333331987,
+          "unservedDelta": -0.25
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.3333333333333333,
+          "totalWaitDelta": 11.658333333331333,
+          "p95Delta": 3.0749999999997946,
+          "unservedDelta": -0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.5,
+          "totalWaitDelta": 38.09166666666518,
+          "p95Delta": 1.2583333333332618,
+          "unservedDelta": 0.25
+        }
+      ]
+    },
+    {
+      "cohort": "previous",
+      "scenario": "spillback",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 44.333333333333336,
+          "unfinished": 45.666666666666664,
+          "totalWait": 13609.166666666244,
+          "p95": 94.53333333333224,
+          "servedTurns": 246,
+          "unservedNearLineTurns": 5.666666666666667,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 43.333333333333336,
+          "unfinished": 46.666666666666664,
+          "totalWait": 13482.733333332924,
+          "p95": 82.56666666666625,
+          "servedTurns": 248,
+          "unservedNearLineTurns": 5.666666666666667,
+          "completionDelta": -1
+        },
+        {
+          "combination": 2,
+          "completed": 43.333333333333336,
+          "unfinished": 46.666666666666664,
+          "totalWait": 13681.89999999958,
+          "p95": 95.03333333333221,
+          "servedTurns": 241,
+          "unservedNearLineTurns": 5,
+          "completionDelta": -1
+        },
+        {
+          "combination": 3,
+          "completed": 44.333333333333336,
+          "unfinished": 45.666666666666664,
+          "totalWait": 13418.466666666258,
+          "p95": 84.76666666666613,
+          "servedTurns": 251,
+          "unservedNearLineTurns": 5.666666666666667,
+          "completionDelta": 0
+        },
+        {
+          "combination": 4,
+          "completed": 44.666666666666664,
+          "unfinished": 45.333333333333336,
+          "totalWait": 13526.799999999586,
+          "p95": 92.76666666666567,
+          "servedTurns": 254,
+          "unservedNearLineTurns": 5.333333333333333,
+          "completionDelta": 0.3333333333333333
+        },
+        {
+          "combination": 5,
+          "completed": 45.333333333333336,
+          "unfinished": 44.666666666666664,
+          "totalWait": 13454.466666666258,
+          "p95": 75.69999999999976,
+          "servedTurns": 253,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": 1
+        },
+        {
+          "combination": 6,
+          "completed": 43,
+          "unfinished": 47,
+          "totalWait": 13695.499999999578,
+          "p95": 96.99999999999876,
+          "servedTurns": 238,
+          "unservedNearLineTurns": 5.333333333333333,
+          "completionDelta": -1.3333333333333333
+        },
+        {
+          "combination": 7,
+          "completed": 44.666666666666664,
+          "unfinished": 45.333333333333336,
+          "totalWait": 13481.833333332921,
+          "p95": 81.53333333333298,
+          "servedTurns": 246,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 0.3333333333333333
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.5833333333333334,
+          "totalWaitDelta": -168.96666666665791,
+          "p95Delta": -13.69166666666594,
+          "unservedDelta": -0.16666666666666666
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.5833333333333334,
+          "totalWaitDelta": 51.13333333333063,
+          "p95Delta": 3.191666666666537,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.5833333333333334,
+          "totalWaitDelta": -8.41666666666712,
+          "p95Delta": -2.474999999999911,
+          "unservedDelta": -0.5
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "corridor",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1706.8333333333485,
+          "p95": 19.533333333333342,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1748.0333333333467,
+          "p95": 17.833333333333318,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 2,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1706.8333333333485,
+          "p95": 19.533333333333342,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1748.0333333333467,
+          "p95": 17.833333333333318,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 4,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1706.8333333333485,
+          "p95": 19.533333333333342,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1748.0333333333467,
+          "p95": 17.833333333333318,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 6,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1706.8333333333485,
+          "p95": 19.533333333333342,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 7,
+          "completed": 60,
+          "unfinished": 0,
+          "totalWait": 1748.0333333333467,
+          "p95": 17.833333333333318,
+          "servedTurns": 124,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 41.19999999999853,
+          "p95Delta": -1.7000000000000242,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "corridor",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 88.66666666666667,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 5101.933333333286,
+          "p95": 22.733333333333388,
+          "servedTurns": 170,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 89.33333333333333,
+          "unfinished": 0.6666666666666666,
+          "totalWait": 5101.166666666625,
+          "p95": 20.966666666666693,
+          "servedTurns": 169,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 2,
+          "completed": 88.66666666666667,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 5101.933333333286,
+          "p95": 22.733333333333388,
+          "servedTurns": 170,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 89.33333333333333,
+          "unfinished": 0.6666666666666666,
+          "totalWait": 5101.166666666625,
+          "p95": 20.966666666666693,
+          "servedTurns": 169,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 4,
+          "completed": 88.66666666666667,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 5101.933333333286,
+          "p95": 22.733333333333388,
+          "servedTurns": 170,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 89.33333333333333,
+          "unfinished": 0.6666666666666666,
+          "totalWait": 5101.166666666625,
+          "p95": 20.966666666666693,
+          "servedTurns": 169,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 6,
+          "completed": 88.66666666666667,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 5101.933333333286,
+          "p95": 22.733333333333388,
+          "servedTurns": 170,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 7,
+          "completed": 89.33333333333333,
+          "unfinished": 0.6666666666666666,
+          "totalWait": 5101.166666666625,
+          "p95": 20.966666666666693,
+          "servedTurns": 169,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0.6666666666666666
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.6666666666666666,
+          "totalWaitDelta": -0.7666666666621799,
+          "p95Delta": -1.7666666666666917,
+          "unservedDelta": 0.3333333333333333
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 0,
+          "p95Delta": 0,
+          "unservedDelta": 0
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "turns",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 52,
+          "unfinished": 8,
+          "totalWait": 5453.599999999904,
+          "p95": 43.40000000000035,
+          "servedTurns": 340,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 54.666666666666664,
+          "unfinished": 5.333333333333333,
+          "totalWait": 5160.699999999923,
+          "p95": 34.23333333333355,
+          "servedTurns": 345,
+          "unservedNearLineTurns": 1.3333333333333333,
+          "completionDelta": 2.6666666666666665
+        },
+        {
+          "combination": 2,
+          "completed": 55,
+          "unfinished": 5,
+          "totalWait": 5189.166666666588,
+          "p95": 32.56666666666686,
+          "servedTurns": 350,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 3
+        },
+        {
+          "combination": 3,
+          "completed": 55.333333333333336,
+          "unfinished": 4.666666666666667,
+          "totalWait": 5301.333333333251,
+          "p95": 34.400000000000226,
+          "servedTurns": 345,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 3.3333333333333335
+        },
+        {
+          "combination": 4,
+          "completed": 53.666666666666664,
+          "unfinished": 6.333333333333333,
+          "totalWait": 5241.533333333247,
+          "p95": 38.10000000000027,
+          "servedTurns": 344,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 1.6666666666666667
+        },
+        {
+          "combination": 5,
+          "completed": 55.333333333333336,
+          "unfinished": 4.666666666666667,
+          "totalWait": 5177.833333333255,
+          "p95": 35.93333333333357,
+          "servedTurns": 347,
+          "unservedNearLineTurns": 0.6666666666666666,
+          "completionDelta": 3.3333333333333335
+        },
+        {
+          "combination": 6,
+          "completed": 47,
+          "unfinished": 13,
+          "totalWait": 5769.599999999885,
+          "p95": 40.2000000000003,
+          "servedTurns": 322,
+          "unservedNearLineTurns": 2,
+          "completionDelta": -5
+        },
+        {
+          "combination": 7,
+          "completed": 54,
+          "unfinished": 6,
+          "totalWait": 5454.166666666577,
+          "p95": 35.366666666666895,
+          "servedTurns": 344,
+          "unservedNearLineTurns": 1,
+          "completionDelta": 2
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 2.9166666666666665,
+          "totalWaitDelta": -139.96666666665428,
+          "p95Delta": -3.583333333333384,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -1.0833333333333333,
+          "totalWaitDelta": 170.14999999999267,
+          "p95Delta": -2.2833333333333656,
+          "unservedDelta": 0.5
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -1.75,
+          "totalWaitDelta": 134.58333333332394,
+          "p95Delta": 1.2500000000000178,
+          "unservedDelta": 0
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "turns",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 43.333333333333336,
+          "unfinished": 46.666666666666664,
+          "totalWait": 12525.133333332988,
+          "p95": 48.06666666666707,
+          "servedTurns": 344,
+          "unservedNearLineTurns": 7.666666666666667,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 50,
+          "unfinished": 40,
+          "totalWait": 12016.766666666344,
+          "p95": 52.93333333333371,
+          "servedTurns": 380,
+          "unservedNearLineTurns": 6.333333333333333,
+          "completionDelta": 6.666666666666667
+        },
+        {
+          "combination": 2,
+          "completed": 39.333333333333336,
+          "unfinished": 50.666666666666664,
+          "totalWait": 13062.933333332956,
+          "p95": 38.60000000000028,
+          "servedTurns": 293,
+          "unservedNearLineTurns": 7.333333333333333,
+          "completionDelta": -4
+        },
+        {
+          "combination": 3,
+          "completed": 42.333333333333336,
+          "unfinished": 47.666666666666664,
+          "totalWait": 12908.699999999628,
+          "p95": 39.40000000000029,
+          "servedTurns": 312,
+          "unservedNearLineTurns": 7.333333333333333,
+          "completionDelta": -1
+        },
+        {
+          "combination": 4,
+          "completed": 37.666666666666664,
+          "unfinished": 52.333333333333336,
+          "totalWait": 13110.166666666284,
+          "p95": 44.4333333333337,
+          "servedTurns": 305,
+          "unservedNearLineTurns": 7.666666666666667,
+          "completionDelta": -5.666666666666667
+        },
+        {
+          "combination": 5,
+          "completed": 36.666666666666664,
+          "unfinished": 53.333333333333336,
+          "totalWait": 13451.666666666271,
+          "p95": 49.63333333333377,
+          "servedTurns": 299,
+          "unservedNearLineTurns": 7,
+          "completionDelta": -6.666666666666667
+        },
+        {
+          "combination": 6,
+          "completed": 44,
+          "unfinished": 46,
+          "totalWait": 12598.533333332982,
+          "p95": 49.766666666667106,
+          "servedTurns": 339,
+          "unservedNearLineTurns": 6.666666666666667,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 7,
+          "completed": 36.333333333333336,
+          "unfinished": 53.666666666666664,
+          "totalWait": 13557.666666666262,
+          "p95": 40.16666666666696,
+          "servedTurns": 280,
+          "unservedNearLineTurns": 7,
+          "completionDelta": -7
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.25,
+          "totalWaitDelta": 159.5083333333247,
+          "p95Delta": 0.3166666666666457,
+          "unservedDelta": -0.4166666666666667
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -1.4166666666666667,
+          "totalWaitDelta": 256.0249999999848,
+          "p95Delta": -6.7833333333334,
+          "unservedDelta": -0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -5.083333333333333,
+          "totalWaitDelta": 551.1249999999712,
+          "p95Delta": 1.250000000000048,
+          "unservedDelta": -0.08333333333333333
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "outlet",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 58.666666666666664,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 4371.1666666666215,
+          "p95": 34.40000000000022,
+          "servedTurns": 288,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 58.666666666666664,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 4469.666666666618,
+          "p95": 32.866666666666866,
+          "servedTurns": 286,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0
+        },
+        {
+          "combination": 2,
+          "completed": 58.666666666666664,
+          "unfinished": 1.3333333333333333,
+          "totalWait": 4360.099999999951,
+          "p95": 34.133333333333546,
+          "servedTurns": 285,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 58.333333333333336,
+          "unfinished": 1.6666666666666667,
+          "totalWait": 4469.899999999949,
+          "p95": 35.33333333333356,
+          "servedTurns": 288,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 4,
+          "completed": 59,
+          "unfinished": 1,
+          "totalWait": 4351.699999999953,
+          "p95": 35.10000000000023,
+          "servedTurns": 288,
+          "unservedNearLineTurns": 0,
+          "completionDelta": 0.3333333333333333
+        },
+        {
+          "combination": 5,
+          "completed": 58.333333333333336,
+          "unfinished": 1.6666666666666667,
+          "totalWait": 4512.2666666666155,
+          "p95": 34.766666666666886,
+          "servedTurns": 288,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 6,
+          "completed": 57.666666666666664,
+          "unfinished": 2.3333333333333335,
+          "totalWait": 4437.399999999948,
+          "p95": 33.966666666666875,
+          "servedTurns": 286,
+          "unservedNearLineTurns": 0,
+          "completionDelta": -1
+        },
+        {
+          "combination": 7,
+          "completed": 57.333333333333336,
+          "unfinished": 2.6666666666666665,
+          "totalWait": 4415.1999999999525,
+          "p95": 35.533333333333566,
+          "servedTurns": 286,
+          "unservedNearLineTurns": 0.3333333333333333,
+          "completionDelta": -1.3333333333333333
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.3333333333333333,
+          "totalWaitDelta": 86.66666666666492,
+          "p95Delta": 0.2250000000000032,
+          "unservedDelta": 0.08333333333333333
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.6666666666666666,
+          "totalWaitDelta": -5.5500000000017735,
+          "p95Delta": 0.45833333333333987,
+          "unservedDelta": 0.08333333333333333
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.5,
+          "totalWaitDelta": 11.43333333333256,
+          "p95Delta": 0.6583333333333427,
+          "unservedDelta": -0.08333333333333333
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "outlet",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 57.333333333333336,
+          "unfinished": 32.666666666666664,
+          "totalWait": 11109.066666666384,
+          "p95": 49.000000000000426,
+          "servedTurns": 319,
+          "unservedNearLineTurns": 5.666666666666667,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 59.666666666666664,
+          "unfinished": 30.333333333333332,
+          "totalWait": 10808.566666666395,
+          "p95": 45.966666666667045,
+          "servedTurns": 326,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 2.3333333333333335
+        },
+        {
+          "combination": 2,
+          "completed": 58,
+          "unfinished": 32,
+          "totalWait": 10873.399999999734,
+          "p95": 51.46666666666712,
+          "servedTurns": 328,
+          "unservedNearLineTurns": 5.333333333333333,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 3,
+          "completed": 58,
+          "unfinished": 32,
+          "totalWait": 10783.466666666402,
+          "p95": 40.56666666666697,
+          "servedTurns": 336,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 4,
+          "completed": 57.333333333333336,
+          "unfinished": 32.666666666666664,
+          "totalWait": 11106.733333333053,
+          "p95": 47.36666666666707,
+          "servedTurns": 323,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": 0
+        },
+        {
+          "combination": 5,
+          "completed": 60.333333333333336,
+          "unfinished": 29.666666666666668,
+          "totalWait": 10697.89999999974,
+          "p95": 44.96666666666704,
+          "servedTurns": 323,
+          "unservedNearLineTurns": 6,
+          "completionDelta": 3
+        },
+        {
+          "combination": 6,
+          "completed": 58.666666666666664,
+          "unfinished": 31.333333333333332,
+          "totalWait": 10906.266666666399,
+          "p95": 45.80000000000038,
+          "servedTurns": 328,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": 1.3333333333333333
+        },
+        {
+          "combination": 7,
+          "completed": 58,
+          "unfinished": 32,
+          "totalWait": 10767.23333333307,
+          "p95": 45.43333333333371,
+          "servedTurns": 332,
+          "unservedNearLineTurns": 4.666666666666667,
+          "completionDelta": 0.6666666666666666
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 1.1666666666666667,
+          "totalWaitDelta": -234.57499999999163,
+          "p95Delta": -4.175000000000059,
+          "unservedDelta": 0
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.5,
+          "totalWaitDelta": -97.97499999999218,
+          "p95Delta": -1.0083333333333477,
+          "unservedDelta": -0.5
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.3333333333333333,
+          "totalWaitDelta": -24.091666666662906,
+          "p95Delta": -0.8583333333333455,
+          "unservedDelta": -0.16666666666666666
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "spillback",
+      "interval": 1.5,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 40.666666666666664,
+          "unfinished": 19.333333333333332,
+          "totalWait": 7641.299999999792,
+          "p95": 91.36666666666575,
+          "servedTurns": 235,
+          "unservedNearLineTurns": 4,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 39.666666666666664,
+          "unfinished": 20.333333333333332,
+          "totalWait": 7705.49999999979,
+          "p95": 88.73333333333257,
+          "servedTurns": 233,
+          "unservedNearLineTurns": 3.6666666666666665,
+          "completionDelta": -1
+        },
+        {
+          "combination": 2,
+          "completed": 40.666666666666664,
+          "unfinished": 19.333333333333332,
+          "totalWait": 7668.99999999979,
+          "p95": 96.53333333333212,
+          "servedTurns": 236,
+          "unservedNearLineTurns": 4,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 39.333333333333336,
+          "unfinished": 20.666666666666668,
+          "totalWait": 7783.699999999786,
+          "p95": 99.49999999999862,
+          "servedTurns": 227,
+          "unservedNearLineTurns": 4,
+          "completionDelta": -1.3333333333333333
+        },
+        {
+          "combination": 4,
+          "completed": 41,
+          "unfinished": 19,
+          "totalWait": 7612.899999999795,
+          "p95": 71.96666666666619,
+          "servedTurns": 236,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": 0.3333333333333333
+        },
+        {
+          "combination": 5,
+          "completed": 40.333333333333336,
+          "unfinished": 19.666666666666668,
+          "totalWait": 7643.766666666462,
+          "p95": 74.79999999999939,
+          "servedTurns": 235,
+          "unservedNearLineTurns": 3.6666666666666665,
+          "completionDelta": -0.3333333333333333
+        },
+        {
+          "combination": 6,
+          "completed": 41.333333333333336,
+          "unfinished": 18.666666666666668,
+          "totalWait": 7611.699999999796,
+          "p95": 76.56666666666592,
+          "servedTurns": 237,
+          "unservedNearLineTurns": 4,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 7,
+          "completed": 40.333333333333336,
+          "unfinished": 19.666666666666668,
+          "totalWait": 7691.399999999793,
+          "p95": 81.26666666666551,
+          "servedTurns": 234,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": -0.3333333333333333
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -1,
+          "totalWaitDelta": 72.36666666666436,
+          "p95Delta": 1.966666666666524,
+          "unservedDelta": -0.16666666666666666
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0,
+          "totalWaitDelta": 38.083333333331666,
+          "p95Delta": 6.749999999999571,
+          "unservedDelta": 0.16666666666666666
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.6666666666666666,
+          "totalWaitDelta": -59.9333333333287,
+          "p95Delta": -17.883333333333013,
+          "unservedDelta": 0.16666666666666666
+        }
+      ]
+    },
+    {
+      "cohort": "new",
+      "scenario": "spillback",
+      "interval": 1,
+      "combinations": [
+        {
+          "combination": 0,
+          "completed": 45,
+          "unfinished": 45,
+          "totalWait": 13309.733333332924,
+          "p95": 101.43333333333184,
+          "servedTurns": 257,
+          "unservedNearLineTurns": 6,
+          "completionDelta": 0
+        },
+        {
+          "combination": 1,
+          "completed": 47.333333333333336,
+          "unfinished": 42.666666666666664,
+          "totalWait": 13146.166666666271,
+          "p95": 99.8999999999986,
+          "servedTurns": 262,
+          "unservedNearLineTurns": 5.333333333333333,
+          "completionDelta": 2.3333333333333335
+        },
+        {
+          "combination": 2,
+          "completed": 45,
+          "unfinished": 45,
+          "totalWait": 13298.333333332926,
+          "p95": 101.43333333333184,
+          "servedTurns": 258,
+          "unservedNearLineTurns": 6,
+          "completionDelta": 0
+        },
+        {
+          "combination": 3,
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "totalWait": 13242.099999999598,
+          "p95": 99.8999999999986,
+          "servedTurns": 263,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 4,
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "totalWait": 13299.03333333293,
+          "p95": 94.83333333333222,
+          "servedTurns": 258,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 5,
+          "completed": 47,
+          "unfinished": 43,
+          "totalWait": 13130.166666666273,
+          "p95": 96.56666666666545,
+          "servedTurns": 263,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 2
+        },
+        {
+          "combination": 6,
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "totalWait": 13272.766666666264,
+          "p95": 94.86666666666555,
+          "servedTurns": 259,
+          "unservedNearLineTurns": 5,
+          "completionDelta": 0.6666666666666666
+        },
+        {
+          "combination": 7,
+          "completed": 45.666666666666664,
+          "unfinished": 44.333333333333336,
+          "totalWait": 13230.499999999598,
+          "p95": 96.59999999999879,
+          "servedTurns": 262,
+          "unservedNearLineTurns": 4.333333333333333,
+          "completionDelta": 0.6666666666666666
+        }
+      ],
+      "effects": [
+        {
+          "factor": "waitOrder",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 1.0833333333333333,
+          "totalWaitDelta": -107.7333333333263,
+          "p95Delta": 0.09999999999999432,
+          "unservedDelta": -0.5833333333333334
+        },
+        {
+          "factor": "straightYield",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": -0.75,
+          "totalWaitDelta": 39.64999999999569,
+          "p95Delta": 0.01666666666666572,
+          "unservedDelta": -0.25
+        },
+        {
+          "factor": "greenExtension",
+          "pairs": 12,
+          "p95Pairs": 12,
+          "completionDelta": 0.25,
+          "totalWaitDelta": -15.96666666666321,
+          "p95Delta": -4.949999999999719,
+          "unservedDelta": -0.75
+        }
+      ]
+    }
+  ],
+  "runs": 384,
+  "replayedRuns": 24
+}

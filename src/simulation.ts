@@ -12,6 +12,11 @@ export type JunctionMode = 'exclusive' | 'parallel';
 export type ExitReservation = 'exclusive' | 'shared';
 export const JUNCTION_GAP=IDM.length+IDM.minGap+.1;
 export const TURN_FAIRNESS=Object.freeze({version:'near-line-v1',distance:1,wait:4,greenExtension:4});
+export type TurnFairnessComponents = Readonly<{
+  waitOrder: boolean;
+  straightYield: boolean;
+  greenExtension: boolean;
+}>;
 export type Movement = 'straight' | 'left' | 'right' | 'uturn';
 export function movement(c:Car):Movement {const next=c.path[c.leg+2];if(next===undefined)return 'straight';const a=road(c.path[c.leg],c.path[c.leg+1]),b=road(c.path[c.leg+1],next),angle=Math.atan2(a.dx*b.dz-a.dz*b.dx,a.dx*b.dx+a.dz*b.dz);return Math.abs(angle)<Math.PI/15?'straight':Math.abs(angle)>Math.PI*5/6?'uturn':angle>0?'right':'left';}
 export function sameStraightMovement(a:Car,b:Car){return movement(a)==='straight'&&movement(b)==='straight'&&a.path[a.leg]===b.path[b.leg]&&a.path[a.leg+1]===b.path[b.leg+1]&&a.path[a.leg+2]===b.path[b.leg+2];}
@@ -56,6 +61,8 @@ export class Simulation {
   adaptiveRule:AdaptiveRule='capacity';
   junctionFollowing=false;exitReservation:ExitReservation='exclusive';
   turnFairness=false;
+  // An offline experiment may isolate components of the live policy.
+  turnFairnessComponents?:TurnFairnessComponents;
   routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
@@ -136,7 +143,7 @@ export class Simulation {
     return eligible.sort((a,b)=>(b.approachWait??0)-(a.approachWait??0)||a.id-b.id)[0];
   }
   yieldsToTurn(c:Car){
-    if(!this.turnFairness||movement(c)!=='straight')return false;
+    if(!this.turnFairness||this.turnFairnessComponents?.straightYield===false||movement(c)!=='straight')return false;
     const turn=this.turnPriority(c.path[c.leg+1]);if(!turn||turn===c)return false;
     const difference=(turn.approachWait??0)-(c.approachWait??0);
     return difference>EPS||(Math.abs(difference)<=EPS&&turn.id<c.id);
@@ -166,7 +173,7 @@ export class Simulation {
           else if(s.elapsed>=14-EPS&&q[current]===0&&demand.score[other]>0)why='当前方向无排队';
         }else if(q[other]>q[current]+1||(s.elapsed>=14-EPS&&q[current]===0&&q[other]>0))why='对向队列优先';
       }
-      if(why&&this.turnFairness&&this.mode==='adaptive'&&s.elapsed<30-EPS&&this.turnPriority(i)){
+      if(why&&this.turnFairness&&this.turnFairnessComponents?.greenExtension!==false&&this.mode==='adaptive'&&s.elapsed<30-EPS&&this.turnPriority(i)){
         s.turnHoldUntil??=Math.min(30,s.elapsed+TURN_FAIRNESS.greenExtension);
         if(s.elapsed<s.turnHoldUntil-EPS)why='';
       }
@@ -285,7 +292,8 @@ export class Simulation {
       }
     }
     // The legacy rule ranks stop-line wait; opt-in fairness first ranks near-line wait.
-    requests.sort((a,b)=>(this.turnFairness?(b.approachWait??0)-(a.approachWait??0):0)||(b.junctionWait??0)-(a.junctionWait??0)||a.id-b.id);
+    const orderByApproachWait=this.turnFairness&&this.turnFairnessComponents?.waitOrder!==false;
+    requests.sort((a,b)=>(orderByApproachWait?(b.approachWait??0)-(a.approachWait??0):0)||(b.junctionWait??0)-(a.junctionWait??0)||a.id-b.id);
     for(const c of requests)if(this.canCross(c)){c.crossing=makeCrossing(c);c.speed=Math.min(c.speed,CROSS_SPEED);}
     if(Math.floor(this.time)>this.lastSample){this.lastSample=Math.floor(this.time);this.history.push(this.metrics());if(this.history.length>120)this.history.shift();}
   }
