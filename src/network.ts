@@ -36,6 +36,12 @@ export type Road=typeof edges[number];
 const roadMap=new Map(edges.map(e=>[e.key,e]));
 export const outgoing=nodes.map(n=>edges.filter(e=>e.from===n.id));
 export function road(from:number,to:number){const e=roadMap.get(from+'-'+to);if(!e)throw new Error('不存在的道路 '+from+'-'+to);return e;}
+export function roadMovementAt(from:number,node:number,to?:number){
+ if(to===undefined)return 'straight';
+ const incoming=road(from,node),outgoing=road(node,to);
+ const angle=Math.atan2(incoming.dx*outgoing.dz-incoming.dz*outgoing.dx,incoming.dx*outgoing.dx+incoming.dz*outgoing.dz);
+ return Math.abs(angle)<Math.PI/15?'straight':Math.abs(angle)>Math.PI*5/6?'uturn':angle>0?'right':'left';
+}
 export const laneAxis=(from:number,to:number):0|1=>Math.abs(nodes[to].x-nodes[from].x)>=Math.abs(nodes[to].z-nodes[from].z)?0:1;
 export const junctionRadii=outgoing.map(list=>{
  if(list.length<2)return 6;
@@ -43,9 +49,18 @@ export const junctionRadii=outgoing.map(list=>{
  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)angle=Math.min(angle,Math.acos(Math.max(-1,Math.min(1,list[i].dx*list[j].dx+list[i].dz*list[j].dz))));
  return Math.min(12,Math.max(6,4.7/Math.tan(angle/2)));
 });
-export const entryProgress=(from:number,to:number)=>junctionRadii[from]/road(from,to).length;
-export const stopProgress=(from:number,to:number)=>1-junctionRadii[to]/road(from,to).length;
-export const gapProgress=(from:number,to:number)=>5/road(from,to).length;
+const laneGeometryByKey=new Map(edges.map(edge=>{
+ const entry=junctionRadii[edge.from]/edge.length,stop=1-junctionRadii[edge.to]/edge.length,gap=5/edge.length;
+ return [edge.key,Object.freeze({entry,stop,gap,capacity:Math.floor((stop-entry)/gap)+1})];
+}));
+export function laneGeometry(key:string){
+ const lane=laneGeometryByKey.get(key);
+ if(!lane)throw Error('不存在的道路 '+key);
+ return lane;
+}
+export const entryProgress=(from:number,to:number)=>laneGeometry(from+'-'+to).entry;
+export const stopProgress=(from:number,to:number)=>laneGeometry(from+'-'+to).stop;
+export const gapProgress=(from:number,to:number)=>laneGeometry(from+'-'+to).gap;
 export function lanePoint(from:number,to:number,p:number):Point{const a=nodes[from],e=road(from,to);return{x:a.x+e.dx*e.length*p-e.dz*1.8,z:a.z+e.dz*e.length*p+e.dx*1.8};}
 export function routeDistance(path:number[]){return path.slice(1).reduce((sum,to,i)=>sum+road(path[i],to).length,0);}
 export function routeCost(path:number[],weights:Record<string,number>={}){return path.slice(1).reduce((sum,to,i)=>{const e=road(path[i],to),w=weights[e.key]??1;return sum+(Number.isFinite(w)?e.length/ROAD_LENGTH*Math.max(1,w):Infinity);},0);}

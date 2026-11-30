@@ -1,40 +1,291 @@
-import {Component,useEffect,useRef,useState,type ReactNode} from 'react';
-import * as echarts from 'echarts';
-import City from './City';
-import ExperimentPanel from './ExperimentPanel';
+import {Component, lazy, memo, Suspense, useEffect, useState, type ReactNode} from 'react';
+import {useShallow} from 'zustand/react/shallow';
 import EventPanel from './EventPanel';
-import ResearchEvidence from './ResearchEvidence';
-import JunctionCalibrationEvidence from './JunctionCalibrationEvidence';
-import MultiJunctionEvidence from './MultiJunctionEvidence';
-import TurnFairnessEvidence from './TurnFairnessEvidence';
+import TrafficTrend from './TrafficTrend';
+import TrafficMap2D from './TrafficMap2D';
+import VehicleInspection from './VehicleInspection';
 import {junctionDiagnostics} from './junctionDiagnostics';
-import RouteComparison,{type RouteSnapshot} from './RouteComparison';
-import {searchRoute} from './network';
+import RouteComparison, {type RouteSnapshot} from './RouteComparison';
+import {edges, laneAxis, searchRoute} from './network';
 import {followingLabels} from './following';
+import {liveRoutingLabels} from './routingLabels';
 import {useCity} from './store';
-import {names,nodes,routeDistance,type Scenario} from './simulation';
-class SceneBoundary extends Component<{children:ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return {failed:true};}render(){return this.state.failed?<div className="fallback">当前浏览器无法启动三维渲染，请启用硬件加速或使用支持 WebGL 的浏览器。交通控制与数据面板仍可使用。</div>:this.props.children;}}
-function Trend(){const el=useRef<HTMLDivElement>(null),chart=useRef<echarts.ECharts|null>(null);const revision=useCity(s=>s.revision),sim=useCity(s=>s.sim);useEffect(()=>{chart.current=echarts.init(el.current!);const observer=new ResizeObserver(()=>chart.current?.resize());observer.observe(el.current!);return()=>{observer.disconnect();chart.current?.dispose();};},[]);useEffect(()=>{chart.current?.setOption({animation:false,grid:{top:15,bottom:24,left:32,right:32},tooltip:{trigger:'axis'},xAxis:{type:'category',data:sim.history.map(m=>Math.floor(m.time)+'s'),axisLabel:{color:'#718c9c'},axisLine:{lineStyle:{color:'#25414e'}}},yAxis:[{type:'value',name:'',axisLabel:{color:'#718c9c'},splitLine:{lineStyle:{color:'#1c303d'}}},{type:'value',min:0,max:100,axisLabel:{color:'#718c9c',formatter:'{value}%'},splitLine:{show:false}}],series:[{name:'在途车辆',type:'line',data:sim.history.map(m=>m.count),symbol:'none',lineStyle:{color:'#72e5c2',width:2},areaStyle:{color:'#72e5c2',opacity:.06}},{name:'低速车辆占比',type:'line',yAxisIndex:1,data:sim.history.map(m=>+m.congestion.toFixed(1)),symbol:'none',lineStyle:{color:'#e9b671',width:2}}]});},[revision,sim]);return <div ref={el} className="chart"/>;}
-const scenarioLabels:Record<Scenario,string>={normal:'日常交通',peak:'早晚高峰',incident:'突发拥堵'};
-export default function App(){
- const state=useCity(),{sim,running,rate,selected,route}=state;const m=sim.metrics(),signal=sim.signals[selected],q=sim.queues(selected),diagnostics=junctionDiagnostics(sim,selected);
- const [routeSnapshot,setRouteSnapshot]=useState<RouteSnapshot|null>(null);
- const [start,setStart]=useState(25),[end,setEnd]=useState(nodes.length-1),[routeTime,setRouteTime]=useState<number|null>(null);
- useEffect(()=>{let previous=performance.now();const id=setInterval(()=>{const now=performance.now(),seconds=(now-previous)/1000;previous=now;const s=useCity.getState();if(s.running){s.advanceDay(seconds);for(let i=0;i<s.rate;i++)s.sim.step(.1);s.tick();}},100);return()=>clearInterval(id);},[]);
- function plan(){const weights=sim.planningWeights(),results=[searchRoute(start,end,weights,'astar'),searchRoute(start,end,weights,'dijkstra')];useCity.setState({route:results[0].path});setRouteSnapshot({start,end,time:sim.time,weights,results});setRouteTime(sim.time);}
- const phase=signal.clearance>0?'全红清空':signal.yellow>0?'黄灯':signal.axis===0?'A 组绿灯':'B 组绿灯';
+import {names, nodes, routeDistance, type AdmissionAttempt, type AdmissionReason, type Movement, type Routing, type Scenario} from './simulation';
+
+const City = lazy(() => import('./City'));
+const ResearchLab = lazy(() => import('./ResearchLab'));
+const scenarioLabels: Record<Scenario, string> = {normal:'日常交通', peak:'早晚高峰', incident:'突发拥堵'};
+const denialLabels: Record<AdmissionReason, string> = {
+  red:'红灯', yellow:'黄灯禁入', 'all-red':'等待全红清空', conflict:'路口轨迹冲突', yield:'让行保护转向',
+  metered:'预警限流',
+  'exit-closed':'出口封闭', 'exit-reserved':'出口已预留', 'exit-entrance':'出口入口受阻', 'exit-full':'出口容量不足',
+};
+const movementLabels: Record<Movement, string> = {straight:'直行', left:'左转', right:'右转', uturn:'掉头'};
+
+class SceneBoundary extends Component<{children: ReactNode; fallback: ReactNode; onFailure: () => void}, {failed: boolean}> {
+  state = {failed:false};
+  static getDerivedStateFromError() { return {failed:true}; }
+  componentDidCatch() { this.props.onFailure(); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+function Header({onReset}: {onReset: () => void}) {
+  const running = useCity(s => s.running);
+  const rate = useCity(s => s.rate);
+  const elapsed = useCity(s => Math.floor(s.sim.time));
+  const clock = [Math.floor(elapsed/60), elapsed%60].map(n => String(n).padStart(2,'0')).join(':');
+  return <header className="clean-header"><div className="brand"><span className="logo">C<span>V</span></span><div><h1>CITYVERSE</h1><p>智慧交通数字孪生</p></div></div>
+    <div className="header-right"><div className="status"><i/> {running?'仿真运行':'仿真暂停'} <b>{clock}</b></div>
+      <div className="controls"><button className="run-button" onClick={()=>useCity.setState({running:!running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button>
+        <select aria-label="仿真速度" value={rate} onChange={e=>useCity.setState({rate:+e.target.value})}><option value={1}>1× 速度</option><option value={2}>2× 速度</option><option value={4}>4× 速度</option></select>
+        <button onClick={onReset}>↻ 重置</button>
+      </div>
+    </div>
+  </header>;
+}
+
+const TrafficViews = memo(function TrafficViews({start, end}: {start: number; end: number}) {
+  const replay = useCity(s => s.replay);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [view, setView] = useState<'3d' | '2d'>('3d');
+  const [lowQuality, setLowQuality] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const map = <TrafficMap2D start={start} end={end}/>;
+  function show3D(low: boolean) {
+    if (failed) setRetry(n => n+1);
+    setFailed(false);
+    setView('3d');
+    setLowQuality(low);
+  }
+  return <>
+    <div className="traffic-view-bar" role="group" aria-label="交通视图">
+      <button aria-pressed={view==='3d'&&!lowQuality&&!failed} onClick={() => show3D(false)}>3D 城市</button>
+      <button aria-pressed={view==='2d'||failed} onClick={() => {setView('2d');setFailed(false);}}>2D 路网</button>
+      <button aria-pressed={view==='3d'&&lowQuality&&!failed} onClick={() => show3D(true)}>低画质 3D</button>
+      <label className="traffic-motion"><input type="checkbox" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)}/>减少动态效果</label>
+    </div>
+    <div className={view==='2d'?'scene showing-map':'scene'}>
+      {view==='2d' ? map : <SceneBoundary key={lowQuality + '-' + retry} onFailure={()=>setFailed(true)} fallback={<div className="scene-map-fallback">
+        <p className="fallback" role="status">当前浏览器无法启动三维渲染，已切换到 2D 路网。</p>{map}
+      </div>}>
+        <Suspense fallback={<p className="scene-loading" role="status">正在加载三维城市…</p>}>
+          <City lowQuality={lowQuality} reducedMotion={reducedMotion}/>
+          <div className="scene-bottom"><span>{replay?'拖动旋转 · 滚轮缩放 · 点击回放路口或道路':'拖动旋转 · 滚轮缩放 · 点击路口、道路或车辆查看'}</span><span>● 行驶　<span className="amber">● 等待</span></span></div>
+        </Suspense>
+      </SceneBoundary>}
+    </div>
+    {replay && <p className="replay-view-status" data-replay-side={replay.side} data-replay-time={replay.frame.time}>回放 {replay.side} · {replay.frame.time} 秒</p>}
+    <div id="scenario-replay-stage"/>
+  </>;
+});
+
+function useMetricSample() {
+  const sim = useCity(s => s.sim);
+  const sample = useCity(s => s.replay?.frame.metrics ?? s.sim.history.at(-1));
+  return sample ?? sim.metrics();
+}
+
+function TrafficMetrics() {
+ const m = useMetricSample();
+ const source = useCity(s => s.replay ? "replay" : "live");
+ return <div className="clean-metrics" aria-label={source==="replay"?"回放交通指标":"实时交通指标"} data-traffic-source={source}>{[['在途车辆',m.count.toFixed(0),'辆','路网内'],['平均车速',m.speed.toFixed(1),'km/h','含停车车辆'],['平均等待',m.wait.toFixed(1),'秒',`${m.completed} 辆已完成 · 含入口等待`]].map(([label,value,unit,note])=><div className="clean-metric" key={label}><span>{label}</span><strong>{value}<em>{unit}</em></strong><small>{note}</small></div>)}</div>;
+}
+
+function DetailedData() {
+ const m = useMetricSample();
+ const seed = useCity(s => s.replay?.seed ?? s.sim.initialSeed);
+ return <details className="settings"><summary>详细数据 <span>＋</span></summary><div className="settings-content overview"><span>低速车辆占比</span><b>{m.congestion.toFixed(1)} %</b><span>完成行程</span><b>{m.completed} 次</b><span>平均行程耗时</span><b>{m.trip.toFixed(1)} 秒</b><span>入口等待</span><b data-testid="pending-count">{m.pending} 辆</b><span>累计出行需求</span><b>{m.generated} 次</b><span>累计总等待</span><b>{m.totalWait.toFixed(0)} 车·秒</b><span>随机种子</span><b>{seed}</b><p className="hint data-note">累计需求 = 已完成 + 在途 + 入口等待；总等待包含入口与路内低速时间。</p></div></details>;
+}
+
+function AdmissionHeads({approaches, live}: {approaches: AdmissionAttempt[]; live: boolean}) {
+  return <>
+    <h4 className="admission-heading">距停止线 8 米内的各入口队首</h4>
+    {approaches.length===0 ? <p className="hint">当前没有接近停止线的队首车辆。</p> :
+      <ul className="admission-attempts">{approaches.map(attempt=><li key={attempt.vehicleId}>
+        {live ? <button onClick={()=>useCity.getState().selectVehicle(attempt.vehicleId)}>车辆 #{attempt.vehicleId}</button> : <span>车辆 #{attempt.vehicleId}</span>}
+        <span>{attempt.incoming} → {attempt.outgoing ?? '到达终点'} · {movementLabels[attempt.movement]} · {attempt.reason ? denialLabels[attempt.reason] : '当前可通行'}
+          {attempt.outgoing && <small>出口 {attempt.outletVehicles} 辆 · 预留 {attempt.outletReservations} 辆</small>}
+        </span>
+      </li>)}</ul>}
+  </>;
+}
+
+function JunctionDiagnosticData() {
+ const selected = useCity(s=>s.selected), sim = useCity(s=>s.sim);
+ const frame = useCity(s=>s.replay?.frame);
+ useCity(s=>s.replay ? 0 : s.revision);
+ if (frame) {
+   const diagnostic = frame.junctions[selected];
+   if (!diagnostic) return <p className="hint">当前时间片记录了该路口的灯色和排队。详细准入覆盖五个中央路口。</p>;
+   return <>
+     <div className="queue-line"><span>下游受阻 A <b>{diagnostic.blockedA}</b></span><span>下游受阻 B <b>{diagnostic.blockedB}</b></span></div>
+     <AdmissionHeads approaches={diagnostic.approaches} live={false}/>
+   </>;
+ }
+ const diagnostics = junctionDiagnostics(sim, selected);
+ return <>
+  <div className="queue-line"><span>下游受阻 A <b data-testid="blocked-a">{diagnostics.blockedA}</b></span><span>下游受阻 B <b data-testid="blocked-b">{diagnostics.blockedB}</b></span></div><p className="hint">路口内 {diagnostics.inside} 辆 · 近停 {diagnostics.nearStopped} 辆 · 出口预留 {diagnostics.reservations} 辆</p><p className="hint" data-testid="clearance-state">{diagnostics.waitingForClearance?'正在延长全红，等待路口内车辆驶离':'按当前信号和路口占用规则通行'}</p>{sim.turnFairness&&<p className="hint" data-testid="turn-protection-state">{diagnostics.protectedTurnId!==null?`保护转向车辆 #${diagnostics.protectedTurnId} · 近线等待 ${diagnostics.protectedTurnWait.toFixed(1)} 秒`:'转向保护已启用，当前无符合条件的转向队首'}</p>}<p className="hint">受阻队列按队首出口不可用时的低速车辆计数；近停为速度低于 0.1 m/s，包含起步车辆。</p>
+   <AdmissionHeads approaches={diagnostics.approaches} live/>
+ </>;
+}
+
+function JunctionStatus() {
+  const selected = useCity(s=>s.selected), sim = useCity(s=>s.sim);
+  const frame = useCity(s=>s.replay?.frame);
+  useCity(s=>s.replay ? 0 : s.revision);
+  const [open,setOpen] = useState(false);
+  const signal = frame?.signals[selected] ?? sim.signals[selected];
+  const queues = frame ? [0,0] : sim.queues(selected);
+  if (frame) {
+    for (const edge of edges) {
+      if (edge.to===selected) queues[laneAxis(edge.from,edge.to)] += frame.queues[edge.key] ?? 0;
+    }
+  }
+  const phase = signal.clearance>0?'全红清空':signal.yellow>0?'黄灯':signal.axis===0?'A 组绿灯':'B 组绿灯';
+  return <div className="sidebar-block junction-block" data-traffic-source={frame?"replay":"live"}>
+    <div className="side-heading"><span className="side-icon">◉</span><div><h3>{frame?'回放路口状态':'路口状态'}</h3><small>从地图或路口列表选择</small></div></div>
+    <div className="junction-name">{names[selected]} <span>{phase}</span></div>
+    <div className="queue-line"><span>A 组排队 <b>{queues[0]}</b></span><span>B 组排队 <b>{queues[1]}</b></span></div>
+    <p className="hint">{signal.reason} · {frame ? `回放 ${frame.time} 秒` : sim.occupied(selected) ? '路口有车通行' : '路口空闲'}</p>
+    <details className="reroute-details junction-diagnostics" onToggle={e=>setOpen(e.currentTarget.open)}>
+      <summary>回堵与清空诊断</summary>{open && <JunctionDiagnosticData/>}
+    </details>
+  </div>;
+}
+
+function LatestReroute({onShow}: {onShow: (path: number[], time: number) => void}) {
+ const latest = useCity(s => s.sim.rerouteLog[0]);
+ return <>{latest&&<details className="reroute-details"><summary>最近一次改道 · {latest.time.toFixed(1)} 秒</summary><p className="hint">车辆 #{latest.carId} · {latest.cause==='closure'?'前方道路封闭，重新规划':`拥堵代价改善 ${latest.savedCost.toFixed(1)}（权重单位）`}</p><p className="hint">原路线：{latest.before.map(i=>names[i]).join(' → ')}<br/>新路线：{latest.after.map(i=>names[i]).join(' → ')}</p><p className="hint">原 / 新距离：{routeDistance(latest.before).toFixed(0)} / {routeDistance(latest.after).toFixed(0)} 米。权重不是时间，不能推断节省秒数。</p><div className="event-actions">{(['before','after'] as const).map(k=><button key={k} onClick={()=>{onShow(latest[k],latest.time);}}>{k==='before'?'显示原路线':'显示新路线'}</button>)}</div></details>}</>;
+}
+
+function Settings({clearRoute}: {clearRoute: () => void}) {
+  const sim = useCity(s => s.sim);
+  useCity(useShallow(s => [s.sim.mode, s.sim.adaptiveRule, s.sim.followingModel, s.sim.junctionMode, s.sim.junctionFollowing, s.sim.exitReservation, s.sim.turnFairness, s.sim.routing, s.sim.incident('12-13'), s.sim.reroutes]));
+  const actions = useCity.getState();
+  function resetSimulation() {
+    actions.reset(sim.scenario);
+    clearRoute();
+  }
+
+  return <details className="settings">
+    <summary>控制设置 <span>＋</span></summary>
+    <div className="settings-content">
+      <label className="setting-label">信号策略</label>
+      <div className="segmented">{(['fixed','adaptive'] as const).map(mode =>
+        <button className={sim.mode===mode?'active':''} onClick={()=>actions.setMode(mode)} key={mode}>{mode==='fixed'?'固定配时':'自适应控制'}</button>
+      )}</div>
+      <label className="setting-label">自适应规则</label>
+      <div className="segmented">{(['capacity','queue'] as const).map(rule =>
+        <button key={rule} className={sim.adaptiveRule===rule?'active':''} onClick={()=>{sim.adaptiveRule=rule;actions.tick();}}>{rule==='capacity'?'下游容量感知':'仅看队列'}</button>
+      )}</div>
+      <p className="hint">容量感知根据出口剩余空间估计可放行队列。绿灯 8–30 秒。规则切换即时生效，正式对比请从零运行。A/B 组按道路方向分组，同组仍检查轨迹冲突。</p>
+      <label className="setting-label">跟车模型 <small>切换后重置</small></label>
+      <div className="segmented">{(['idm-plus','idm','baseline'] as const).map(model =>
+        <button key={model} className={sim.followingModel===model?'active':''} onClick={()=>{sim.followingModel=model;resetSimulation();}}>{followingLabels[model]}</button>
+      )}</div>
+      <p className="hint">路口预瞄提前向 4 m/s 通行速度减速，并继续感知刚驶入路口的前车。基础 IDM 和基线保留，可用同一种子对照。</p>
+      <label className="setting-label">路口规则 <small>切换后重置</small></label>
+      <div className="segmented">{(['parallel','exclusive'] as const).map(rule =>
+        <button key={rule} className={sim.junctionMode===rule?'active':''} onClick={()=>{sim.junctionMode=rule;resetSimulation();}}>{rule==='parallel'?'对向直行并行':'单车独占'}</button>
+      )}</div>
+      <details className="junction-calibration">
+        <summary>路口通行校准（实验）</summary>
+        <label><input aria-label="同向连续通行" type="checkbox" checked={sim.junctionFollowing}
+          onChange={e=>{sim.junctionFollowing=e.target.checked;resetSimulation();}}/>同向直行连续通行</label>
+        <label><input aria-label="按容量共享出口" type="checkbox" checked={sim.exitReservation==='shared'}
+          onChange={e=>{sim.exitReservation=e.target.checked?'shared':'exclusive';resetSimulation();}}/>按剩余容量共享出口</label>
+        <label><input aria-label="转向等待保护" type="checkbox" checked={sim.turnFairness}
+          onChange={e=>{sim.turnFairness=e.target.checked;resetSimulation();}}/>转向等待保护</label>
+        <p className="hint">停止线前 1 m 的低速等待达到 4 秒后，符合条件的转向队首获得保护。自适应绿灯每阶段最多额外保留 4 秒，总绿灯仍不超过 30 秒。保护默认关闭。</p>
+        <p className="hint">切换后重置。同向连续通行仅用于并行规则下的同一条直行轨迹，转向仍独占。新车继续避让已预留入口，出口拥堵时车辆在路口内排队，全部驶离后才切换相位。两项默认关闭，可分别对照。</p>
+      </details>
+      <label className="setting-label">路径策略</label>
+      <div className="segmented">{(Object.keys(liveRoutingLabels) as Routing[]).map(routing =>
+        <button key={routing} aria-pressed={sim.routing===routing} className={sim.routing===routing?'active':''}
+          onClick={()=>{sim.routing=routing;actions.tick();}}>{liveRoutingLabels[routing]}</button>
+      )}</div>
+      <p className="hint">策略作用于新需求和后续改道，在途车辆保留当前路线。</p>
+      <button className="event-button" onClick={()=>{sim.incidentOverride=!sim.incident('12-13');actions.tick();}}>
+        {sim.incident('12-13')?'解除中央东路限速':'注入中央东路限速'}
+      </button>
+      <p className="hint">累计改道 {sim.reroutes} 次 · 冷却 12 秒</p>
+    </div>
+  </details>;
+}
+
+function ResearchDisclosure() {
+  const [loaded, setLoaded] = useState(false);
+  return <details className="lab-disclosure" onToggle={e=>{if(e.currentTarget.open)setLoaded(true);}}>
+    <summary><span><span className="eyebrow">RESEARCH LAB</span><strong>算法实验</strong><small>比较控制策略与动态路线的效果</small></span><b>展开 ↗</b></summary>
+    {loaded && <Suspense fallback={<p className="hint" role="status">正在加载算法实验…</p>}><ResearchLab/></Suspense>}
+  </details>;
+}
+
+export default function App() {
+ const replaying = useCity(s=>Boolean(s.replay));
+ const sim = useCity(s => s.sim);
+ const route = useCity(s => s.route);
+ const [routeSnapshot, setRouteSnapshot] = useState<RouteSnapshot|null>(null);
+ const [start, setStart] = useState(25), [end, setEnd] = useState(nodes.length - 1);
+ const [planned, setPlanned] = useState<{sim: typeof sim; time: number}|null>(null);
+ const routeTime = planned?.sim === sim ? planned.time : null;
+ const setRouteTime = (time: number|null) => setPlanned(time===null ? null : {sim, time});
+
+ useEffect(() => {
+   let previous = performance.now();
+   const id = setInterval(() => {
+     const now = performance.now();
+     useCity.getState().advance((now - previous) / 1000);
+     previous = now;
+   }, 100);
+   return () => clearInterval(id);
+ }, []);
+
+ function reset(scenario: Scenario) {
+   useCity.getState().reset(scenario);
+   setRouteTime(null);
+ }
+ function plan() {
+   const weights = sim.planningWeights();
+   const results = [searchRoute(start,end,weights,'astar'), searchRoute(start,end,weights,'dijkstra')];
+   useCity.setState({route:results[0].path});
+   setRouteSnapshot({start,end,time:sim.time,weights,results,routing:sim.routing});
+   setRouteTime(sim.time);
+ }
+ function showRoute(path: number[], time: number) {
+   setStart(path[0]);
+   setEnd(path[path.length - 1]);
+   useCity.setState({route:path});
+   setRouteSnapshot(null);
+   setRouteTime(time);
+ }
+
  return <div className="app clean-app">
- <header className="clean-header"><div className="brand"><span className="logo">C<span>V</span></span><div><h1>CITYVERSE</h1><p>智慧交通数字孪生</p></div></div><div className="header-right"><div className="status"><i/> {running?'仿真运行':'仿真暂停'} <b>{Math.floor(sim.time/60).toString().padStart(2,'0')}:{Math.floor(sim.time%60).toString().padStart(2,'0')}</b></div><div className="controls"><button className="run-button" onClick={()=>useCity.setState({running:!running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button><select aria-label="仿真速度" value={rate} onChange={e=>useCity.setState({rate:+e.target.value})}><option value={1}>1× 速度</option><option value={2}>2× 速度</option><option value={4}>4× 速度</option></select><button onClick={()=>{state.reset(sim.scenario);setRouteTime(null);}}>↻ 重置</button></div></div></header>
- <div className="clean-heading"><div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>城市交通，一目了然<span>。</span></h2></div><p>模拟交通状态，探索更高效的城市运行方式。</p></div>
- <div className="clean-workspace"><div className="city-column"><div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>城市实时视图</h3><span className="subtle">{nodes.length} 个路口 · 模拟数据</span></div><div className="scenario-tabs" aria-label="交通场景">{(Object.keys(scenarioLabels) as Scenario[]).map(s=><button key={s} className={s===sim.scenario?'active':''} aria-pressed={s===sim.scenario} onClick={()=>{state.reset(s);setRouteTime(null);}}>{scenarioLabels[s]}</button>)}</div></div>
- <div className="scene"><SceneBoundary><City/></SceneBoundary><div className="scene-bottom"><span>拖动旋转 · 滚轮缩放 · 点击路口或道路查看</span><span>● 行驶　<span className="amber">● 等待</span></span></div></div>
- <div className="clean-metrics">{[['在途车辆',m.count.toFixed(0),'辆','路网内'],['平均车速',m.speed.toFixed(1),'km/h','含停车车辆'],['平均等待',m.wait.toFixed(1),'秒',`${m.completed} 辆已完成 · 含入口等待`]].map(([label,value,unit,note])=><div className="clean-metric" key={label}><span>{label}</span><strong>{value}<em>{unit}</em></strong><small>{note}</small></div>)}</div>
- </div><aside className="clean-sidebar"><div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起点与终点</small></div></div><div className="route-fields"><label>起点<select value={start} onChange={e=>{setStart(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label><label>终点<select value={end} onChange={e=>{setEnd(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
- {routeSnapshot&&routeTime===routeSnapshot.time&&start===routeSnapshot.start&&end===routeSnapshot.end&&<RouteComparison snapshot={routeSnapshot} onShow={path=>useCity.setState({route:path})}/>}
- {sim.rerouteLog[0]&&<details className="reroute-details"><summary>最近一次改道 · {sim.rerouteLog[0].time.toFixed(1)} 秒</summary><p className="hint">车辆 #{sim.rerouteLog[0].carId} · {sim.rerouteLog[0].cause==='closure'?'前方道路封闭，重新规划':`拥堵代价改善 ${sim.rerouteLog[0].savedCost.toFixed(1)}（权重单位）`}</p><p className="hint">原路线：{sim.rerouteLog[0].before.map(i=>names[i]).join(' → ')}<br/>新路线：{sim.rerouteLog[0].after.map(i=>names[i]).join(' → ')}</p><p className="hint">原 / 新距离：{routeDistance(sim.rerouteLog[0].before).toFixed(0)} / {routeDistance(sim.rerouteLog[0].after).toFixed(0)} 米。权重不是时间，不能推断节省秒数。</p><div className="event-actions">{(['before','after'] as const).map(k=><button key={k} onClick={()=>{const event=sim.rerouteLog[0];const path=event[k];setStart(path[0]);setEnd(path[path.length-1]);useCity.setState({route:path});setRouteTime(event.time);}}>{k==='before'?'显示原路线':'显示新路线'}</button>)}</div></details>}</div>
- <div className="sidebar-block junction-block"><div className="side-heading"><span className="side-icon">◉</span><div><h3>路口状态</h3><small>点击城市中的路口切换</small></div></div><div className="junction-name">{names[selected]} <span>{phase}</span></div><div className="queue-line"><span>A 组排队 <b>{q[0]}</b></span><span>B 组排队 <b>{q[1]}</b></span></div><p className="hint">{signal.reason} · {sim.occupied(selected)?'路口有车通行':'路口空闲'}</p><details className="reroute-details junction-diagnostics"><summary>回堵与清空诊断</summary><div className="queue-line"><span>下游受阻 A <b data-testid="blocked-a">{diagnostics.blockedA}</b></span><span>下游受阻 B <b data-testid="blocked-b">{diagnostics.blockedB}</b></span></div><p className="hint">路口内 {diagnostics.inside} 辆 · 近停 {diagnostics.nearStopped} 辆 · 出口预留 {diagnostics.reservations} 辆</p><p className="hint" data-testid="clearance-state">{diagnostics.waitingForClearance?'正在延长全红，等待路口内车辆驶离':'按当前信号和路口占用规则通行'}</p>{sim.turnFairness&&<p className="hint" data-testid="turn-protection-state">{diagnostics.protectedTurnId!==null?`保护转向车辆 #${diagnostics.protectedTurnId} · 近线等待 ${diagnostics.protectedTurnWait.toFixed(1)} 秒`:'转向保护已启用，当前无符合条件的转向队首'}</p>}<p className="hint">受阻队列按队首出口不可用时的低速车辆计数；近停为速度低于 0.1 m/s，包含起步车辆。</p></details></div>
- <EventPanel/><details className="settings"><summary>控制设置 <span>＋</span></summary><div className="settings-content"><label className="setting-label">信号策略</label><div className="segmented">{(['fixed','adaptive'] as const).map(mode=><button className={sim.mode===mode?'active':''} onClick={()=>state.setMode(mode)} key={mode}>{mode==='fixed'?'固定配时':'自适应控制'}</button>)}</div><label className="setting-label">自适应规则</label><div className="segmented">{(['capacity','queue'] as const).map(r=><button key={r} className={sim.adaptiveRule===r?'active':''} onClick={()=>{sim.adaptiveRule=r;state.tick();}}>{r==='capacity'?'下游容量感知':'仅看队列'}</button>)}</div><p className="hint">容量感知根据出口剩余空间估计可放行队列。绿灯 8–30 秒；规则切换即时生效，正式对比请从零运行。A/B 组按道路方向分组，同组仍检查轨迹冲突。</p><label className="setting-label">跟车模型 <small>切换后重置</small></label><div className="segmented">{(['idm-plus','idm','baseline'] as const).map(m=><button key={m} className={sim.followingModel===m?'active':''} onClick={()=>{sim.followingModel=m;state.reset(sim.scenario);setRouteTime(null);}}>{followingLabels[m]}</button>)}</div><p className="hint">路口预瞄提前向 4 m/s 通行速度减速，并继续感知刚驶入路口的前车。基础 IDM 和基线保留，可用同一种子对照。</p><label className="setting-label">路口规则 <small>切换后重置</small></label><div className="segmented">{(['parallel','exclusive'] as const).map(j=><button key={j} className={sim.junctionMode===j?'active':''} onClick={()=>{sim.junctionMode=j;state.reset(sim.scenario);setRouteTime(null);}}>{j==='parallel'?'对向直行并行':'单车独占'}</button>)}</div><details className="junction-calibration"><summary>路口通行校准（实验）</summary><label><input aria-label="同向连续通行" type="checkbox" checked={sim.junctionFollowing} onChange={e=>{sim.junctionFollowing=e.target.checked;state.reset(sim.scenario);setRouteTime(null);}}/>同向直行连续通行</label><label><input aria-label="按容量共享出口" type="checkbox" checked={sim.exitReservation==='shared'} onChange={e=>{sim.exitReservation=e.target.checked?'shared':'exclusive';state.reset(sim.scenario);setRouteTime(null);}}/>按剩余容量共享出口</label><label><input aria-label="转向等待保护" type="checkbox" checked={sim.turnFairness} onChange={e=>{sim.turnFairness=e.target.checked;state.reset(sim.scenario);setRouteTime(null);}}/>转向等待保护</label><p className="hint">停止线前 1 m 的低速等待达到 4 秒后，符合条件的转向队首获得保护；自适应绿灯每阶段最多额外保留 4 秒，总绿灯仍不超过 30 秒。保护默认关闭。</p><p className="hint">切换后重置。同向连续通行仅用于并行规则下的同一条直行轨迹；转向仍独占。新车继续避让已预留入口，出口拥堵时车辆在路口内排队，全部驶离后才切换相位。两项默认关闭，可分别对照。</p></details><label className="setting-label">路径策略</label><div className="segmented">{(['distance','dynamic'] as const).map(r=><button key={r} className={sim.routing===r?'active':''} onClick={()=>{sim.routing=r;state.tick();}}>{r==='distance'?'距离优先':'动态改道'}</button>)}</div><p className="hint">策略作用于新需求和后续改道，在途车辆保留当前路线。</p><button className="event-button" onClick={()=>{sim.incidentOverride=!sim.incident('12-13');state.tick();}}>{sim.incident('12-13')?'解除中央东路限速':'注入中央东路限速'}</button><p className="hint">累计改道 {sim.reroutes} 次 · 冷却 12 秒</p></div></details>
- <details className="settings"><summary>详细数据 <span>＋</span></summary><div className="settings-content overview"><span>低速车辆占比</span><b>{m.congestion.toFixed(1)} %</b><span>完成行程</span><b>{m.completed} 次</b><span>平均行程耗时</span><b>{m.trip.toFixed(1)} 秒</b><span>入口等待</span><b data-testid="pending-count">{m.pending} 辆</b><span>累计出行需求</span><b>{m.generated} 次</b><span>累计总等待</span><b>{m.totalWait.toFixed(0)} 车·秒</b><span>随机种子</span><b>{sim.initialSeed}</b><p className="hint data-note">累计需求 = 已完成 + 在途 + 入口等待；总等待包含入口与路内低速时间。</p></div></details>
- </aside></div>
- <div className="clean-bottom"><section className="trend-section"><div className="section-title"><div><span className="eyebrow">NETWORK ACTIVITY</span><h3>交通运行趋势</h3></div><div className="legend">● 在途车辆 <span>● 低速车辆占比</span></div></div><Trend/></section><details className="lab-disclosure"><summary><span><span className="eyebrow">RESEARCH LAB</span><strong>算法实验</strong><small>比较控制策略与动态路线的效果</small></span><b>展开 ↗</b></summary><ExperimentPanel scenario={sim.scenario} junctionMode={sim.junctionMode}/><ResearchEvidence/><JunctionCalibrationEvidence/><MultiJunctionEvidence/><TurnFairnessEvidence/></details></div><footer><span>CITYVERSE · 智慧交通数字孪生课程原型</span><span>合成交通数据 / 非真实城市监控</span></footer></div>;
+  <Header onReset={()=>reset(sim.scenario)}/>
+  <div className="clean-heading"><div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>城市交通，一目了然<span>。</span></h2></div><p>模拟交通状态，探索更高效的城市运行方式。</p></div>
+  <div className="clean-workspace">
+   <div className="city-column">
+    <div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>城市实时视图</h3><span className="subtle">{nodes.length} 个路口 · 模拟数据</span></div>
+     <div className="scenario-tabs" aria-label="交通场景">{(Object.keys(scenarioLabels) as Scenario[]).map(s=><button key={s} className={s===sim.scenario?'active':''} aria-pressed={s===sim.scenario} onClick={()=>reset(s)}>{scenarioLabels[s]}</button>)}</div>
+    </div>
+    <TrafficViews start={start} end={end}/>
+    <TrafficMetrics/>
+   </div>
+   <aside className="clean-sidebar">
+    {replaying && <p className="hint">路径规划、车辆检查、交通事件和控制设置仍操作实时仿真。</p>}
+    <div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起点与终点</small></div></div><div className="route-fields"><label>起点<select value={start} onChange={e=>{setStart(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label><label>终点<select value={end} onChange={e=>{setEnd(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
+     {routeSnapshot&&routeTime===routeSnapshot.time&&start===routeSnapshot.start&&end===routeSnapshot.end&&<RouteComparison snapshot={routeSnapshot} onShow={path=>useCity.setState({route:path})}/>}
+    <LatestReroute onShow={showRoute}/>
+    </div>
+    <VehicleInspection onShow={showRoute}/>
+    <JunctionStatus/>
+    <EventPanel/>
+    <Settings clearRoute={()=>setRouteTime(null)}/>
+    <DetailedData/>
+   </aside>
+  </div>
+  <div className="clean-bottom"><section className="trend-section"><div className="section-title"><div><span className="eyebrow">NETWORK ACTIVITY</span><h3>实时交通运行趋势</h3></div><div className="legend">● 在途车辆 <span>● 低速车辆占比</span></div></div><TrafficTrend/></section><ResearchDisclosure/></div>
+  <footer><span>CITYVERSE · 智慧交通数字孪生课程原型</span><span>合成交通数据 / 非真实城市监控</span></footer>
+ </div>;
 }

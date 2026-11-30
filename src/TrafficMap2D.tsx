@@ -1,0 +1,125 @@
+import {useMemo, useState} from 'react';
+import {carPose, edges, names, nodes, type Car} from './simulation';
+import {entryProgress, lanePoint, stopProgress} from './network';
+import {routePolyline} from './routeGeometry';
+import {roadHighlights, selectedVehicle, useCity} from './store';
+import type {ReplayVehicle} from './pairedSceneReplay';
+
+type Layer = 'traffic' | 'speed' | 'queue';
+const fullMap = [-155, -148, 320, 318];
+const lanes = edges.map(edge => ({
+  ...edge,
+  label: names[edge.from] + ' → ' + names[edge.to],
+  a: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
+  b: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
+}));
+
+function trafficByRoad(cars: Car[] | ReplayVehicle[]) {
+  const roads = new Map<string, {count: number; speed: number; queue: number}>();
+  for (const car of cars) {
+    const key = 'road' in car ? car.road : car.crossing ? null : car.path[car.leg] + '-' + car.path[car.leg + 1];
+    if (!key) continue;
+    const road = roads.get(key) ?? {count: 0, speed: 0, queue: 0};
+    road.count++;
+    road.speed += car.speed;
+    if (car.speed < 1) road.queue++;
+    roads.set(key, road);
+  }
+  return roads;
+}
+
+export default function TrafficMap2D({start, end}: {start: number; end: number}) {
+  const sim = useCity(s => s.sim);
+  const selected = useCity(s => s.selected);
+  const selectedRoad = useCity(s => s.selectedRoad);
+  const route = useCity(s => s.route);
+  const following = useCity(s => s.following);
+  const selectVehicle = useCity(s => s.selectVehicle);
+  const replay = useCity(s => s.replay?.frame);
+  const liveVehicle = useCity(selectedVehicle);
+  const currentVehicle = replay ? null : liveVehicle;
+  const revision = useCity(s => s.revision);
+  const [query, setQuery] = useState('');
+  const [layer, setLayer] = useState<Layer>('traffic');
+  const roadFilter = query.trim().toLowerCase();
+  const matchingLanes = useMemo(() => lanes.filter(lane => !roadFilter || lane.label.includes(roadFilter) || lane.key.includes(roadFilter)), [roadFilter]);
+  const activeRoad = lanes.find(lane => lane.key === selectedRoad);
+  const roadTraffic = useMemo(() => trafficByRoad(replay?.vehicles ?? sim.cars), [sim, revision, replay]);
+  const stats = roadTraffic.get(selectedRoad);
+  const limit = replay ? 10 : sim.roadSpeed(selectedRoad);
+  const signature = useCity(s => s.replay ? '' : roadHighlights(s.sim));
+  const liveEvents = useMemo(() => Object.fromEntries(signature.split(',').filter(Boolean).map(x => x.split(':'))), [signature]);
+  const events = replay?.events ?? liveEvents;
+  const selectedCar = currentVehicle && !currentVehicle.arrived ? sim.cars.find(car => car.id === currentVehicle.id) : undefined;
+  const followPose = following && selectedCar ? carPose(selectedCar) : undefined;
+  const viewBox = followPose ? [followPose.x - 75, followPose.z - 75, 150, 150] : fullMap;
+  const mapCars = replay?.vehicles ?? sim.cars.filter(car => car.id !== currentVehicle?.id).concat(selectedCar ?? []);
+  const routePoints = useMemo(() => routePolyline(route).map(([x, , z]) => x + ',' + z).join(' '), [route]);
+
+  return <div className="traffic-map">
+    <div className="traffic-map-controls">
+      <label>道路搜索<input type="search" placeholder="路口名称或道路 ID" value={query} onChange={e => setQuery(e.target.value)}/></label>
+      <label>道路<select aria-label="地图道路" value={matchingLanes.some(lane => lane.key === selectedRoad) ? selectedRoad : ''} onChange={e => useCity.setState({selectedRoad: e.target.value})}>
+        <option value="" disabled>{matchingLanes.length ? '选择道路' : '没有匹配道路'}</option>
+        {matchingLanes.map(lane => <option key={lane.key} value={lane.key}>{lane.label} [{lane.key}]</option>)}
+      </select></label>
+      <label>路口<select aria-label="地图路口" value={selected} onChange={e => useCity.setState({selected: +e.target.value})}>
+        {nodes.map(node => <option key={node.id} value={node.id}>{names[node.id]}</option>)}
+      </select></label>
+      {!replay && <label>车辆<select aria-label="地图车辆" value={currentVehicle?.id ?? ''} onChange={e => selectVehicle(e.target.value ? +e.target.value : null)}>
+        <option value="">{sim.cars.length ? '选择车辆' : '暂无在途车辆'}</option>
+        {currentVehicle?.arrived && <option value={currentVehicle.id}>#{currentVehicle.id} · 已到达</option>}
+        {sim.cars.map(car => <option key={car.id} value={car.id}>#{car.id} · {names[car.path[car.path.length - 1]]}</option>)}
+      </select></label>}
+      <label>图层<select aria-label="地图图层" value={layer} onChange={e => setLayer(e.target.value as Layer)}>
+        <option value="traffic">交通状态</option><option value="speed">平均速度</option><option value="queue">排队计数</option>
+      </select></label>
+    </div>
+    <svg className="traffic-map-svg" viewBox={viewBox.join(' ')} aria-hidden="true">
+      {lanes.filter(lane => lane.from < lane.to).map(lane => <line className="map-road-bed" key={lane.key}
+        x1={nodes[lane.from].x} y1={nodes[lane.from].z} x2={nodes[lane.to].x} y2={nodes[lane.to].z}/>)}
+      {lanes.map(lane => {
+        const stats = roadTraffic.get(lane.key);
+        const kind = events[lane.key];
+        const speed = stats ? stats.speed / stats.count : undefined;
+        const heat = layer === 'queue' ? (stats?.queue ? 'queued' : '') :
+          layer === 'speed' && speed !== undefined ? (speed < 1 ? 'slow' : speed < 5 ? 'medium' : 'fast') : '';
+        return <g key={lane.key} data-road={lane.key} className={lane.key === selectedRoad ? 'map-lane selected' : 'map-lane'}
+          onClick={() => useCity.setState({selectedRoad: lane.key})}>
+          <title>{lane.label}{kind === 'closure' ? ' · 封闭' : kind === 'speed' ? ' · 限速' : kind === 'hold' ? ' · 下游信号保持红灯' : ''}{stats ? ' · ' + stats.queue + ' 辆低速' : ''}</title>
+          <line className={'map-road ' + (kind ?? heat)} x1={lane.a.x} y1={lane.a.z} x2={lane.b.x} y2={lane.b.z}/>
+          <line className="map-road-hit" x1={lane.a.x} y1={lane.a.z} x2={lane.b.x} y2={lane.b.z}/>
+        </g>;
+      })}
+      {!replay && routePoints && <polyline className="traffic-route" points={routePoints}/>}
+      {nodes.map(node => <circle key={node.id} className={node.id === selected ? 'map-junction selected' : 'map-junction'} cx={node.x} cy={node.z}
+        r={node.id === selected ? 4 : 2.5} onClick={() => useCity.setState({selected: node.id})}><title>{names[node.id]}</title></circle>)}
+      {!replay && ([['起', start], ['终', end]] as const).map(([text, id], i) => <g className={'map-endpoint endpoint-' + i} key={text}
+        transform={`translate(${nodes[id].x + (start === end ? (i === 0 ? -5 : 5) : 0)} ${nodes[id].z - 7})`}>
+        <rect x={-4} y={-4} width={8} height={8} rx={1}/><text textAnchor="middle" y={2.25}>{text}</text>
+      </g>)}
+      {mapCars.map(car => {
+        const {x, z, angle} = 'x' in car ? car : carPose(car);
+        const chosen = car.id === currentVehicle?.id;
+        return <g data-vehicle={car.id} className={chosen ? 'map-vehicle selected' : 'map-vehicle'} key={car.id}
+          transform={`translate(${x} ${z}) rotate(${-angle * 180 / Math.PI})`} onClick={replay ? undefined : () => selectVehicle(car.id)}>
+          <title>车辆 #{car.id}</title>
+          <path d={car.speed < 1 ? 'M-1.65,-1.65 h3.3 v3.3 h-3.3z' : 'M0,2.7 -1.8,-1.7 1.8,-1.7 Z'}/>
+          <circle className="map-vehicle-hit" r={2.8}/>
+        </g>;
+      })}
+    </svg>
+    <div className="traffic-map-key"><span>△ 行驶</span><span>■ 低速 &lt; 3.6 km/h</span><span>○ 路口</span>{!replay && <span>起 / 终 路线端点</span>}
+      {layer === 'speed' && <span>点线 &lt; 3.6 · 短线 &lt; 18 · 实线 ≥ 18 km/h</span>}
+      {layer === 'queue' && <span>粗点线有低速排队</span>}
+      {Object.values(events).includes('closure') && <span>长短线封闭</span>}
+      {Object.values(events).includes('speed') && <span>长虚线限速</span>}
+      {Object.values(events).includes('hold') && <span>双点线为下游红灯保持</span>}
+    </div>
+    <p className="map-road-status">
+      {activeRoad ? activeRoad.label + ' [' + selectedRoad + ']' : '选择道路'}
+      {' · '}{events[selectedRoad] === 'closure' ? '封闭' : events[selectedRoad] === 'hold' ? '下游信号保持红灯' : limit < 10 ? `限速 ${(limit * 3.6).toFixed(1)} km/h` : '通行'}
+      {' · '}{stats ? `均速 ${(stats.speed * 3.6 / stats.count).toFixed(1)} km/h · 排队 ${stats.queue} 辆` : '暂无车辆 · 排队 0 辆'}
+    </p>
+  </div>;
+}

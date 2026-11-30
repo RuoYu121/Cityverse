@@ -1,7 +1,7 @@
-import {Simulation,carPose,movement,type Mode,type TurnFairnessComponents} from './simulation';
+import {Simulation,carPose,movement,type AdmissionAttempt,type FollowingResearchSettings,type FollowingModel,type JunctionResearchSettings,type Mode,type TurnFairnessComponents} from './simulation';
 import {NETWORK_VERSION,road,laneAxis,entryProgress,stopProgress} from './network';
 import {auditJunctionState,calibrationGroups} from './junctionCalibration';
-import {percentile95} from './experiments';
+import {countUnservedNearLineTurns,percentile95} from './experiments';
 
 export const multiSettings={networkVersion:NETWORK_VERSION,core:[6,7,11,12],seeds:[2026,2027,2028],demandSeconds:90,drainSeconds:180,step:.1,interval:1.5,model:'idm-plus',routing:'distance',adaptiveRule:'capacity'} as const;
 const corridor=[[10,11,12,13],[13,12,11,10],[1,6,11,16],[16,11,6,1],[2,7,12,17],[17,12,7,2]];
@@ -14,6 +14,7 @@ export const multiScenarios=[
  {id:'spillback',label:'下游回堵与恢复',paths:outlet,hold:{node:13,start:30,end:150}}
 ] as const;
 export type MultiScenario=typeof multiScenarios[number]['id'];
+export type MultiGroup=typeof calibrationGroups[number]['id'];
 export const multiGroups=calibrationGroups.filter(g=>g.id==='original'||g.id==='combined');
 export function multiDemand(scenario:MultiScenario,seed:number,interval:number=multiSettings.interval){
  const cfg=multiScenarios.find(s=>s.id===scenario);if(!cfg)throw Error('Unknown multi-junction scenario');
@@ -26,9 +27,9 @@ export function multiDemand(scenario:MultiScenario,seed:number,interval:number=m
  }
  return demands;
 }
-export function setupMultiJunction(scenario:MultiScenario,seed:number,group:'original'|'combined',mode:Mode,interval:number=multiSettings.interval){
+export function setupMultiJunction(scenario:MultiScenario,seed:number,group:MultiGroup,mode:Mode,interval:number=multiSettings.interval){
  const cfg=multiScenarios.find(s=>s.id===scenario);if(!cfg)throw Error('Unknown multi-junction scenario');
- const rule=multiGroups.find(g=>g.id===group);if(!rule)throw Error('Unknown multi-junction rule');
+ const rule=calibrationGroups.find(g=>g.id===group);if(!rule)throw Error('Unknown multi-junction rule');
  const sim=new Simulation('normal',mode,seed,'distance');sim.nextSpawn=Infinity;sim.incidentOverride=false;sim.followingModel='idm-plus';sim.junctionFollowing=rule.junctionFollowing;sim.exitReservation=rule.exitReservation;
  for(const path of cfg.paths){for(let i=1;i<path.length;i++)road(path[i-1],path[i]);const end=path.at(-1)!,from=path.at(-2)!;sim.signals[end].axis=laneAxis(from,end);sim.signals[end].elapsed=-1e9;}
  return {sim,cfg,demands:multiDemand(scenario,seed,interval)};
@@ -38,16 +39,29 @@ export function boundaryHold(sim:Simulation,scenario:MultiScenario){
  const active=sim.time>=cfg.hold.start-1e-8&&sim.time<cfg.hold.end-1e-8,s=sim.signals[cfg.hold.node];
  s.axis=active?1:0;s.elapsed=-1e9;s.yellow=0;s.clearance=0;return active;
 }
-export function runMultiCase(scenario:MultiScenario,seed:number,group:'original'|'combined',mode:Mode,options:{
+export function runMultiCase(scenario:MultiScenario,seed:number,group:MultiGroup,mode:Mode,options:{
  turnFairness?:boolean;
  turnFairnessComponents?:TurnFairnessComponents;
  interval?:number;
+ captureAdmissions?:boolean;
+ junctionResearch?:JunctionResearchSettings;
+ followingResearch?:FollowingResearchSettings;
+ followingModel?:FollowingModel;
+ onSetup?:(sim:Simulation)=>void;
+ demands?:ReturnType<typeof multiDemand>;
  onStep?:(sim:Simulation)=>void;
 }={}){
  const interval=options.interval??multiSettings.interval;
- const {sim,cfg,demands}=setupMultiJunction(scenario,seed,group,mode,interval);
+ const {sim,cfg,demands:generated}=setupMultiJunction(scenario,seed,group,mode,interval);
+ const demands=options.demands??generated;
  sim.turnFairness=options.turnFairness??false;
  sim.turnFairnessComponents=options.turnFairnessComponents;
+ if(options.junctionResearch)sim.configureJunctionResearch(options.junctionResearch);
+ if(options.followingModel)sim.followingModel=options.followingModel;
+ sim.followingResearch=options.followingResearch;
+ options.onSetup?.(sim);
+ const admissions=options.captureAdmissions?[] as AdmissionAttempt[]:undefined;
+ if(admissions)sim.observeAdmission=attempt=>admissions.push(attempt);
  let next=0,minGap=Infinity,gapViolationFrames=0,conflictFrames=0,conservationErrors=0,clearanceErrors=0,maxQueue=0,extendedAllRed=0,stoppedInside=0,blockedQueue=0,holdSeconds=0,enteredTurns=0,enteredStraights=0,boundaryQueuePeak=0,spillbackToCoreSeconds=0,completedAtRelease:number|null=null;
  let noMovement=0,longestNoMovement=0,clearedAt:number|null=null,firstViolation:null|{time:number;minGap:number|null;conflicts:number}=null;
  const seen=new Set<string>();
@@ -81,7 +95,7 @@ export function runMultiCase(scenario:MultiScenario,seed:number,group:'original'
   if(next===demands.length&&m.unfinished===0&&clearedAt===null)clearedAt=sim.time;
  }
  const m=sim.metrics();
- return {scenario,seed,group,signal:mode,networkVersion:NETWORK_VERSION,followingModel:sim.followingModel,junctionFollowing:sim.junctionFollowing,exitReservation:sim.exitReservation,routing:sim.routing,adaptiveRule:sim.adaptiveRule,demandSeconds:multiSettings.demandSeconds,drainSeconds:multiSettings.drainSeconds,step:multiSettings.step,interval,generated:m.generated,completed:m.completed,active:m.count,pending:m.pending,unfinished:m.unfinished,meanCompletedTrip:m.completed?m.trip:null,p95CompletedTrip:percentile95(sim.completedTripTimes),totalWait:m.totalWait,clearedAt,maxQueue,minGap:Number.isFinite(minGap)?minGap:null,gapViolationFrames,conflictFrames,conservationErrors,clearanceErrors,extendedAllRedJunctionSeconds:extendedAllRed,stoppedInsideVehicleSeconds:stoppedInside,blockedQueueVehicleSeconds:blockedQueue,holdSeconds,boundaryQueuePeak,spillbackToCoreSeconds,completedAfterRelease:completedAtRelease===null?null:sim.completed-completedAtRelease,enteredTurningMovements:enteredTurns,enteredStraightMovements:enteredStraights,longestNoMovementSeconds:longestNoMovement,firstViolation};
+ return {scenario,seed,group,signal:mode,networkVersion:NETWORK_VERSION,followingModel:sim.followingModel,junctionFollowing:sim.junctionFollowing,exitReservation:sim.exitReservation,routing:sim.routing,adaptiveRule:sim.adaptiveRule,demandSeconds:multiSettings.demandSeconds,drainSeconds:multiSettings.drainSeconds,step:multiSettings.step,interval,generated:m.generated,completed:m.completed,active:m.count,pending:m.pending,unfinished:m.unfinished,meanCompletedTrip:m.completed?m.trip:null,p95CompletedTrip:percentile95(sim.completedTripTimes),totalWait:m.totalWait,clearedAt,maxQueue,minGap:Number.isFinite(minGap)?minGap:null,gapViolationFrames,conflictFrames,conservationErrors,clearanceErrors,extendedAllRedJunctionSeconds:extendedAllRed,stoppedInsideVehicleSeconds:stoppedInside,blockedQueueVehicleSeconds:blockedQueue,holdSeconds,boundaryQueuePeak,spillbackToCoreSeconds,completedAfterRelease:completedAtRelease===null?null:sim.completed-completedAtRelease,enteredTurningMovements:enteredTurns,enteredStraightMovements:enteredStraights,longestNoMovementSeconds:longestNoMovement,firstViolation,...(admissions?{admissions,unservedAtEnd:countUnservedNearLineTurns(sim)}:{}),...(options.junctionResearch?{junctionResearch:options.junctionResearch}:{})};
 }
 export function runMultiResearch(){
  const rows:Array<ReturnType<typeof runMultiCase>>=[];

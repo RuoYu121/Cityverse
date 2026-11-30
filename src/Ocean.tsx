@@ -5,7 +5,7 @@ import {dayState} from './dayCycle';
 import {useCity} from './store';
 
 const SEA_LEVEL=-1.2,SEA_SIZE=24000,TILE_SIZE=24,FOLLOW_STEP=TILE_SIZE*8;
-const Ocean=memo(function Ocean(){
+const Ocean=memo(function Ocean({reducedMotion}:{reducedMotion:boolean}){
  const ref=useRef<Mesh>(null),material=useRef<MeshPhysicalMaterial>(null),{gl,invalidate}=useThree();
  const palette=useMemo(()=>({night:new Color('#0b2536'),day:new Color('#2e7e8d'),sunset:new Color('#485963'),target:new Color()}),[]);
  const normalMap=useMemo(()=>{
@@ -22,10 +22,10 @@ const Ocean=memo(function Ocean(){
   // Follow camera panning on whole texture tiles: no exposed edge or sliding ripples.
   ref.current!.position.set(Math.floor(camera.position.x/FOLLOW_STEP)*FOLLOW_STEP,SEA_LEVEL,Math.floor(camera.position.z/FOLLOW_STEP)*FOLLOW_STEP);
   const state=useCity.getState(),day=dayState(state.dayElapsed,state.daylightMode);
-  normalMap.offset.set(state.dayElapsed*7/300,state.dayElapsed*11/300);
+  normalMap.offset.set(reducedMotion?0:state.dayElapsed*7/300,reducedMotion?0:state.dayElapsed*11/300);
   const target=palette.target.copy(palette.night).lerp(palette.day,day.daylight).lerp(palette.sunset,day.twilight*.24),color=material.current!.color;
-  if(Math.max(Math.abs(color.r-target.r),Math.abs(color.g-target.g),Math.abs(color.b-target.b))>.001)invalidate();
-  color.lerp(target,1-Math.exp(-6*delta));
+  if(!reducedMotion&&Math.max(Math.abs(color.r-target.r),Math.abs(color.g-target.g),Math.abs(color.b-target.b))>.001)invalidate();
+  color.lerp(target,reducedMotion?1:1-Math.exp(-6*delta));
  });
  return <mesh name="infinite-ocean" ref={ref} position={[0,SEA_LEVEL,0]} rotation={[-Math.PI/2,0,0]} receiveShadow frustumCulled={false}><planeGeometry args={[SEA_SIZE,SEA_SIZE]}/><meshPhysicalMaterial ref={material} color="#2e7e8d" normalMap={normalMap} normalScale={[.36,.36]} roughness={.3} metalness={.16} clearcoat={.7} clearcoatRoughness={.23}/></mesh>;
 });

@@ -1,4 +1,4 @@
-import {carPose,compatible,sameStraightMovement,type Simulation} from './simulation';
+import {carPose,sameStraightMovement,type Simulation} from './simulation';
 import {road} from './network';
 import {runCityJunction,sumoSettings,sharedDemand} from './sumoExperiment';
 export const calibrationGroups=[
@@ -7,17 +7,26 @@ export const calibrationGroups=[
  {id:'reservation',label:'仅共享出口',junctionFollowing:false,exitReservation:'shared'},
  {id:'combined',label:'连续通行 + 共享出口',junctionFollowing:true,exitReservation:'shared'}
 ] as const;
-export function auditJunctionState(sim:Simulation){
+type AuditedCar = Simulation['cars'][number];
+type GapPairKind = 'same-lane'|'same-movement'|'crossing-and-lane';
+export type GapPair = { distance: number; vehicleIds: [number, number]; kind: GapPairKind };
+
+export function auditJunctionState(sim:Simulation, onCloserPair?:(pair:GapPair)=>void){
  let minGap=Infinity,conflicts=0;const crossing=sim.cars.filter(c=>c.crossing),lanes=new Map<string,typeof sim.cars>();
+ const consider=(distance:number,a:AuditedCar,b:AuditedCar,kind:GapPairKind)=>{
+  if(distance>=minGap)return;
+  minGap=distance;
+  onCloserPair?.({distance,vehicleIds:[a.id,b.id],kind});
+ };
  for(const c of sim.cars)if(!c.crossing){const key=sim.key(c);if(!lanes.has(key))lanes.set(key,[]);lanes.get(key)!.push(c);}
- for(const lane of lanes.values()){lane.sort((a,b)=>a.p-b.p);for(let i=1;i<lane.length;i++)minGap=Math.min(minGap,(lane[i].p-lane[i-1].p)*road(lane[i].path[lane[i].leg],lane[i].path[lane[i].leg+1]).length);}
+ for(const lane of lanes.values()){lane.sort((a,b)=>a.p-b.p);for(let i=1;i<lane.length;i++)consider((lane[i].p-lane[i-1].p)*road(lane[i].path[lane[i].leg],lane[i].path[lane[i].leg+1]).length,lane[i],lane[i-1],'same-lane');}
  for(let i=0;i<crossing.length;i++){
   const a=crossing[i],p=carPose(a);
   for(let j=i+1;j<crossing.length;j++){const b=crossing[j];if(a.crossing!.node!==b.crossing!.node)continue;
-   if(sameStraightMovement(a,b)){const q=carPose(b);minGap=Math.min(minGap,Math.hypot(p.x-q.x,p.z-q.z));}
-   else if(!compatible(a,b))conflicts++;
+   if(sameStraightMovement(a,b)){const q=carPose(b);consider(Math.hypot(p.x-q.x,p.z-q.z),a,b,'same-movement');}
+   else if(sim.movementConflict(a,b))conflicts++;
   }
-  for(const key of new Set([sim.key(a),a.crossing!.outKey].filter((k):k is string=>k!==null)))for(const b of lanes.get(key)??[]){const q=carPose(b);minGap=Math.min(minGap,Math.hypot(p.x-q.x,p.z-q.z));}
+  for(const key of new Set([sim.key(a),a.crossing!.outKey].filter((k):k is string=>k!==null)))for(const b of lanes.get(key)??[]){const q=carPose(b);consider(Math.hypot(p.x-q.x,p.z-q.z),a,b,'crossing-and-lane');}
  }
  return {minGap:Number.isFinite(minGap)?minGap:null,conflicts};
 }
