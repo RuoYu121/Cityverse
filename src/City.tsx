@@ -147,12 +147,32 @@ const RoadHitTargets=memo(function RoadHitTargets(){
 function RoadHighlights(){
  const selected=useCity(s=>s.selectedRoad),replayEvents=useCity(s=>s.replay?.frame.events);
  const signature=useCity(s=>s.replay?'':roadHighlights(s.sim));
+ const textures=useMemo(()=>{
+  const width=64,height=128,surface=new Uint8Array(width*height*4),halo=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const i=(y*width+x)*4,across=Math.abs((x+.5)/width*2-1),along=Math.abs((y+.5)/height*2-1);
+   surface[i]=surface[i+1]=surface[i+2]=halo[i]=halo[i+1]=halo[i+2]=255;
+   surface[i+3]=Math.round(Math.min(1,(1-across)*8)*Math.min(1,(1-along)*20)*255);
+   halo[i+3]=Math.round((1-across*across)**2*Math.min(1,(1-along)*10)*255);
+  }
+  const make=(data:Uint8Array)=>{const map=new DataTexture(data,width,height,RGBAFormat);map.needsUpdate=true;return map;};
+  return {surface:make(surface),halo:make(halo)};
+ },[]);
+ useEffect(()=>()=>{textures.surface.dispose();textures.halo.dispose();},[textures]);
  const events=replayEvents??Object.fromEntries(signature.split(',').filter(Boolean).map(entry=>entry.split(':')));
- return <>{roadLanes.filter(e=>e.key===selected||events[e.key]).map(({key,start,end})=>{
+ return <>{roadLanes.filter(e=>e.key===selected||events[e.key]).map(({key,start,end,dx,dz})=>{
   const kind=events[key];
-  const color=kind==='closure'?'#ff5c64':kind==='hold'?'#caadff':kind?'#f6bb63':'#80e7e2';
-  const y=key===selected?.49:.43;
-  return <Line key={key} name={`road-highlight-${key}`} points={[[start.x,y,start.z],[end.x,y,end.z]]} color={color} lineWidth={key===selected?5:3} raycast={()=>null}/>;
+  const color=kind==='closure'?'#ff5c64':kind==='hold'?'#caadff':kind?'#f6bb63':'#3ce5ad';
+  const active=key===selected,length=Math.hypot(end.x-start.x,end.z-start.z);
+  // Tint the full lane's asphalt below the markings, with uniform emission instead of a bright light strip.
+  return <group key={key} name={`road-highlight-${key}`} position={[(start.x+end.x)/2,.225,(start.z+end.z)/2]} rotation={[0,Math.atan2(dx,dz),0]}>
+   <mesh name="road-surface-halo" position={[0,-.002,0]} rotation={[-Math.PI/2,0,0]} scale={[6.6,length,1]} renderOrder={1} raycast={()=>null}>
+    <planeGeometry/><meshBasicMaterial map={textures.halo} color={color} transparent opacity={active ? .28 : .16} blending={AdditiveBlending} depthWrite={false} toneMapped={false}/>
+   </mesh>
+   <mesh name="road-surface-glow" rotation={[-Math.PI/2,0,0]} scale={[4,length,1]} renderOrder={2} raycast={()=>null}>
+    <planeGeometry/><meshStandardMaterial map={textures.surface} color={color} emissive={color} emissiveIntensity={active ? 1.6 : .8} roughness={1} metalness={0} transparent opacity={active ? .82 : .65} depthWrite={false}/>
+   </mesh>
+  </group>;
  })}</>;
 }
 function NavigationRoute(){
