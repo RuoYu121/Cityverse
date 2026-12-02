@@ -5,6 +5,7 @@ import {segmentDistance} from './geometry';
 import {IDM,idmAcceleration,integrateMotion,approachSpeed,type FollowingModel} from './following';
 import {SimulationIndexes} from './simulationIndexes';
 import {validateDemandSchedule,type DemandSchedule} from './demandSchedule';
+import {clockHourAt,tidalDemandMultiplier} from './dayCycle';
 import {createMovementPlan,movementKey} from './junctionMovements';
 export type {FollowingModel} from './following';
 export {astar,nodes,edges,names,lanePoint,laneAxis,entryProgress,stopProgress,gapProgress,routeDistance} from './network';
@@ -20,6 +21,10 @@ export type JunctionResearchSettings=Readonly<{
 }>;
 export type FollowingResearchSettings=Readonly<{headway?:number;comfortableBrake?:number;crossingSpeed?:number;approachCrossingGap?:boolean}>;
 export const JUNCTION_GAP=IDM.length+IDM.minGap+.1;
+// CV-25: cap the total in-flight load (cars + pending). Procedural spawning pauses when reached,
+// so interactive runs with demandUntil=Infinity converge near the network bandwidth instead of
+// gridlocking. Does not affect scheduled demand (finite by construction) or bounded experiments.
+export const DEMAND_BACKPRESSURE=Object.freeze({version:'in-flight-v1',inFlight:240,retrySeconds:1,tripWindow:3600});
 export const TURN_FAIRNESS=Object.freeze({version:'near-line-v1',distance:1,wait:4,greenExtension:4});
 export type TurnFairnessComponents = Readonly<{
   waitOrder: boolean;
@@ -105,6 +110,7 @@ export class Simulation {
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   completedTripTimes:number[]=[];
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
+  tidalDemand=false;backpressureHolds=0;inFlightCap:number=DEMAND_BACKPRESSURE.inFlight;
   constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026,routing:Routing='dynamic'){this.seed=seed;this.initialSeed=seed;this.routing=routing;}
   setDemandSchedule(schedule:DemandSchedule){
     if(this.time!==0||this.demands.length)throw Error('请从时间零点加载出行计划');
@@ -478,6 +484,8 @@ export class Simulation {
     this.completedEntryWait+=car.entryWait;
     this.tripTotal+=this.time-car.born;
     this.completedTripTimes.push(this.time-car.born);
+    // CV-25: rolling window so trip-time memory stays bounded during indefinite interactive runs.
+    if(this.completedTripTimes.length>DEMAND_BACKPRESSURE.tripWindow)this.completedTripTimes.shift();
   }
   private arrivals(topology:string){
     if(this.scheduledDemand){
@@ -493,11 +501,17 @@ export class Simulation {
         this.pending.push(pending);
       }
     }else while(this.nextSpawn<=this.time+EPS&&this.nextSpawn<this.demandUntil-EPS){
+      // CV-25 backpressure: hold procedural spawning while the network is near capacity, so the
+      // in-flight population converges instead of piling up pending departures indefinitely.
+      if(this.cars.length+this.pending.length>=this.inFlightCap){
+        this.nextSpawn=this.time+DEMAND_BACKPRESSURE.retrySeconds;this.backpressureHolds++;break;
+      }
+      const interval=(this.scenario==='normal'?.75:.28)/(this.tidalDemand?tidalDemandMultiplier(clockHourAt(this.time)):1);
       const start=Math.floor(this.random()*nodes.length);let end=Math.floor(this.random()*(nodes.length-1));if(end>=start)end++;
       const demand={id:this.demands.length,at:this.nextSpawn,start,end};this.demands.push(demand);
       const pending={...demand,path:astar(start,end,this.planningWeights())};
       if(!pending.path.length)this.unreachableDepartures.set(pending,topology);
-      this.pending.push(pending);this.nextSpawn+=this.scenario==='normal'?.75:.28;
+      this.pending.push(pending);this.nextSpawn+=interval;
     }
     const retained:Pending[]=[],blocked=new Set<string>();
     for(const d of this.pending){

@@ -4,7 +4,9 @@
 
 ## 启动与检查
 
-需要 Node.js 22.12 或更高版本。在 PowerShell 中运行：
+需要 Node.js 22.12 或更高版本。最简单的方式是双击项目根目录的 `start-cityverse.bat`：自动安装依赖并启动开发服务器，系统没有 Node 时会自动使用便携版 Node。
+
+也可以在 PowerShell 中手动运行：
 
 ```powershell
 cd "C:\Users\35055\OneDrive\Desktop\元宇宙\cityverse"

@@ -27,6 +27,7 @@ type State = {
   following: boolean;
   dayElapsed: number;
   daylightMode: DaylightMode;
+  labOpen: boolean;
   advance: (seconds: number) => void;
   advanceDay: (seconds: number) => void;
   selectVehicle: (id: number | null) => void;
@@ -63,7 +64,7 @@ export function roadHighlights(sim: Simulation) {
 export const useCity = create<State>((set, get) => ({
   sim: new Simulation(), running: true, rate: 1, revision: 0,
   selected: 12, selectedRoad: '12-13', route: [], inspection: null, following: false, replay: null,
-  dayElapsed: 0, daylightMode: 'auto',
+  dayElapsed: 0, daylightMode: 'auto', labOpen: false,
   advance(seconds) {
     const s = get();
     if (!s.running) return;
@@ -103,6 +104,7 @@ export const useCity = create<State>((set, get) => ({
     sim.exitReservation = old.exitReservation;
     sim.adaptiveRule = old.adaptiveRule;
     sim.followingModel = old.followingModel;
+    sim.tidalDemand = old.tidalDemand;
     set({sim, route: [], revision: 0, dayElapsed: 0, daylightMode: 'auto', inspection: null, following: false});
   },
   setMode(mode) {

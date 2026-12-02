@@ -1,6 +1,8 @@
 import {Component, lazy, memo, Suspense, useEffect, useState, type ReactNode} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 import EventPanel from './EventPanel';
+import DemoScenes from './DemoScenes';
+import NarratorPanel from './NarratorPanel';
 import TrafficTrend from './TrafficTrend';
 import TrafficMap2D from './TrafficMap2D';
 import VehicleInspection from './VehicleInspection';
@@ -215,8 +217,10 @@ function Settings({clearRoute}: {clearRoute: () => void}) {
 }
 
 function ResearchDisclosure() {
+  const open = useCity(s => s.labOpen);
   const [loaded, setLoaded] = useState(false);
-  return <details className="lab-disclosure" onToggle={e=>{if(e.currentTarget.open)setLoaded(true);}}>
+  useEffect(() => { if (open) setLoaded(true); }, [open]);
+  return <details className="lab-disclosure" open={open} onToggle={e=>{const next=e.currentTarget.open;if(next!==useCity.getState().labOpen)useCity.setState({labOpen:next});}}>
     <summary><span><span className="eyebrow">RESEARCH LAB</span><strong>算法实验</strong><small>比较控制策略与动态路线的效果</small></span><b>展开 ↗</b></summary>
     {loaded && <Suspense fallback={<p className="hint" role="status">正在加载算法实验…</p>}><ResearchLab/></Suspense>}
   </details>;
@@ -269,6 +273,7 @@ export default function App() {
     <div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>城市实时视图</h3><span className="subtle">{nodes.length} 个路口 · 模拟数据</span></div>
      <div className="scenario-tabs" aria-label="交通场景">{(Object.keys(scenarioLabels) as Scenario[]).map(s=><button key={s} className={s===sim.scenario?'active':''} aria-pressed={s===sim.scenario} onClick={()=>reset(s)}>{scenarioLabels[s]}</button>)}</div>
     </div>
+    <DemoScenes/>
     <TrafficViews start={start} end={end}/>
     <TrafficMetrics/>
    </div>
@@ -281,6 +286,7 @@ export default function App() {
     <VehicleInspection onShow={showRoute}/>
     <JunctionStatus/>
     <EventPanel/>
+    <NarratorPanel/>
     <Settings clearRoute={()=>setRouteTime(null)}/>
     <DetailedData/>
    </aside>

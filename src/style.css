@@ -151,3 +151,7 @@ nav{align-items:center}
 .replay-admissions{color:#c5d9d0;padding-inline-start:17px;font-size:11px}
 .replay-view-status{padding:7px 0;color:#ddc5ff;font-size:12px}
 @media(max-width:470px){.replay-curves,.replay-policy{grid-template-columns:minmax(0,1fr)}}
+
+/* CV-28 one-click demo scenes & CV-27 narration panel */
+.demo-bar{margin-bottom:12px;border:1px solid #263e43;border-radius:8px;background:#0e1f27;padding:12px 14px}.demo-bar-title{font-size:11px;color:#8fd7b4;letter-spacing:1px;margin-bottom:9px}.demo-buttons{display:flex;flex-wrap:wrap;gap:7px}.demo-buttons button{font-size:11px;padding:8px 12px;background:#132a2c;border-color:#3b5b57}.demo-buttons button.active{background:#1d443f;border-color:#5ea28c;color:#b9f2d8}.demo-note{margin:9px 0 0;font-size:10px;color:#84a49b;line-height:1.6}
+.narrator-entry{border-top:1px dashed #24403c;margin-top:10px;padding-top:4px}.narrator-line{font-size:11px;color:#b8d6c9;line-height:1.8;border-left:2px solid #3b6a58;padding-left:10px;margin:8px 0 0}.narrator-toggle{display:flex;align-items:center;gap:8px;font-size:11px;color:#9db8ad;margin:4px 0 10px}

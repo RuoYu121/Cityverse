@@ -137,7 +137,7 @@ export default function CorridorForecastPanel() {
       setError(cause instanceof Error ? cause.message : '无法启动预测');
     }
   }
-  return <details className="research-group corridor-forecast">
+  return <details id="corridor-forecast" className="research-group corridor-forecast">
     <summary>20 秒回堵预警</summary>
     <p className="hint">东向出口 13–14。拖动时间轴，先看模型判断，再揭晓仿真里的未来 20 秒。</p>
     <div className="replay-transport">
