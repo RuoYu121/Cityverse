@@ -139,7 +139,7 @@ export default function CorridorPilotPanel() {
   }
   const frame = result?.runs[side].frames[time];
   const selectedJunction = frame?.junctions[node];
-  return <details className="corridor-pilot experiment-panel">
+  return <details id="corridor-pilot" className="corridor-pilot experiment-panel">
     <summary>三路口走廊</summary>
     <div className="replay-actions">
       <button onClick={run} disabled={busy || loading}>运行走廊案例</button>

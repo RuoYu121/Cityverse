@@ -17,6 +17,7 @@
     "research:junction": "node scripts/calibrate-junction.mjs",
     "research:network": "node scripts/research-network.mjs",
     "research:corridor": "node scripts/research-corridor.mjs",
+    "research:longrun": "node scripts/research-longrun.mjs",
     "research:forecast": "node scripts/research-corridor-forecast.mjs",
     "research:following-calibration": "node scripts/research-following-calibration.mjs",
     "research:movement-phases": "node scripts/research-movement-phases.mjs",
