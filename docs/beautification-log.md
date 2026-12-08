@@ -1,0 +1,136 @@
+# CITYVERSE 美化开发日志与 AI 交接记录
+
+> 本文件在每次里程碑完成后更新，记录已完成工作、关键实现细节、验收结果与后续待办，便于任何新接手的 AI 或开发者无缝续接。
+>
+> 完整设计蓝图请见：`docs/beautification-plan.md`
+
+---
+
+## 一、当前总进度快照
+
+- **最后更新**：2026-12-08
+- **视觉方案**：B 方案（精致微缩都市 · 清透高级建筑数字孪生风）
+- **阶段状态**：
+  - [x] **Phase 1**：指挥舱 UI 美学基座、深海岩蓝 × 毛玻璃设计系统、大舞台布局、沉浸全屏模式与图表/2D 路网配色升级
+  - [x] **Phase 2**：真实动态太阳/月亮光轨、物理大气天空穹顶 + 星空、动态天空环境反射、无摩尔纹海面 Shader（岸线浅滩白沫/游船/灯塔）、选择性 Bloom 后期管线
+  - [x] **Phase 3**：精细场景建筑与海岸线建模、L 型悬臂发光信号灯、4 类精细车型（Sedan/SUV/Bus/Van）+ 夜间头灯光锥 + 平滑入场/退场生命周期、平滑非线性 Fly-To 镜头与防穿帮边界约束
+  - [x] **Phase 4**：非线性选中毛玻璃浮卡 + 单车轨迹生长动画、用户自由投放车辆、演示模式 3D 路障/警示牌/导演运镜/录屏与 Word 配图导出（PNG / WebM）、3D 拥堵热力流光与路口悬浮状态牌
+  - [x] **Phase 5**：新增「全城车辆规划轨迹总览」页面（`src/AllTrajectoriesView.tsx`）+ 全量回归测试与多视口验收
+  - [x] **Phase 6**：灯塔双束体积光束修复、选车轨迹零闪烁 GPU 流光带、精密四角聚焦框与引线标牌、雕塑级 4 类汽车建模及建筑/滨海景观深化
+- **宿主环境变更**：因原 Mac 设备性能/散热/空间有限，项目已迁移至局域网 Windows 主机 `10.40.12.22`（SSH 别名 `win`，用户 `15366`，密钥 `~/.ssh/id_ed25519_10.40.12.22`），远程项目目录：`D:\Cityverse`（Node `v24.21.0`，npm `12.2.0`）。
+- **Git 保存规范**：每完成一个阶段并通过构建与测试验收后，必须在本地仓库执行 `git commit` 保存阶段快照，并同步 `.git` 与文档至 `10.40.12.22`（`D:\Cityverse`）。
+
+---
+
+## 二、里程碑详细日志
+
+### Milestone 1：完成 Phase 1 + Phase 2 + Phase 3（2026-12-08）
+
+#### 1. 修改与新增文件清单
+- `src/store.ts`（修改）
+  - 新增 UI 状态字段与动作：`theaterMode` / `setTheaterMode`、`hudHidden` / `setHudHidden`、`autoOrbit` / `setAutoOrbit`。
+  - 严格保留原有 `sim`、`reset()` 行为（`dayElapsed: 0`, `daylightMode: 'auto'` 等），未改动任何仿真逻辑。
+- `src/style.css`（修改）
+  - 引入深海岩蓝（`#070f18` ~ `#0d1826`）× 磨砂玻璃（`backdrop-filter: blur(18px) saturate(1.25)`）设计令牌与非线性曲线令牌（`--ease-expo` / `--ease-spring` / `--ease-smooth`）。
+  - 扩大 3D 画布屏占比，增加全屏沉浸模式（`.scene.is-theater`）、`H` 键淡出控件（`.scene.is-hud-hidden`）、KPI 顶光卡片、手风琴展开动效、2D 路网深海岩蓝发光配色，以及 `[data-reduced-motion="true"]` 无障碍支持。
+- `src/App.tsx`（修改）
+  - 接入 `theaterMode`、`hudHidden`、`reducedMotion`，新增「⛶ 沉浸全屏」按钮与全屏顶栏浮条，绑定键盘快捷键 `F`（全屏）、`H`（全屏下隐显控件）、`Esc`（退出全屏）。
+- `src/TrafficTrend.tsx`（修改）
+  - ECharts 折线改为平滑曲线（`smooth: 0.35`）+ 纵向渐变填充 + 磨砂深色 Tooltip。
+- `src/proceduralTextures.ts`（**新增**）
+  - 全程序化生成零外部依赖纹理：`createFacadeTextures()`（玻璃幕墙分格颜色 + 粗糙度贴图）、`createStoneTexture()`、`createAsphaltTexture()`、`createHeadlightBeamTexture()`、`createCoastDistanceTexture()`（基于 `terrainOutline` 烘焙有符号海岸距离场 SDF）。
+- `src/dayCycle.ts`（修改）
+  - 新增导出 `sunDirection(hour)` 计算连续太阳/月亮三维方向，原有 `dayState`、`tidalDemandMultiplier` 等接口与口径保持不变。
+- `src/Ocean.tsx`（重写）
+  - 改为自定义 GLSL `ShaderMaterial`：5 组非周期方向波叠加消除平铺摩尔纹；基于 `uCoastMap` 绘制近岸浅滩蓝绿渐变与动态拍岸白沫；菲涅尔天空反射 + 动态太阳/月亮碎金高光 + 无缝雾融合。
+  - 新增 `CoastalBoats`（3 艘环岛微缩帆船，夜间亮暖色舱灯）与 `CoastalLighthouse`（东南外礁灯塔，黄昏/夜间柔和旋转光锥）。
+- `src/cityModels.ts`（修改）
+  - 扩展 `Kind`：`asphalt`、`asphaltDisc`、`glowCool`、`beacon`、`foliageWarm`。
+  - 建筑立面混排冷暖窗灯、双塔空中连廊强化与塔冠红色呼吸航空警示灯、商铺玻璃雨棚、公园花树点缀、东岸防波堤与观景木栈桥。
+  - 道路与圆形路口底盘改用 `asphalt` / `asphaltDisc`；信号灯升级为 L 型悬臂杆并导出 `signalHeadPosition(e)` 供 `City.tsx` 对齐灯珠。
+  - 严格保持 `buildingFootprints` 对道路的最小距离 `> 7.8`。
+- `src/City.tsx`（重构）
+  - 新增 `SkyDome`（物理大气渐变 + 太阳/月亮光晕 + 夜间星空）、`Lighting`（真实太阳光轨 + 位移阈值节流软阴影 + 3 套程序化天空 `PMREMGenerator` 环境贴图）、`PostProcessing`（`EffectComposer` + `RenderPass` + `UnrealBloomPass` + `OutputPass`，低画质 3D 自动关闭）。
+  - `Traffic` 实现 4 类差异化车型（Sedan / SUV / Van / Bus）、清漆涂装、夜间地面头灯光锥、刹车高亮 HDR 尾灯、加速/制动微俯仰、入场 `0.55s` `easeOutExpo` 渐显与光纹收束、离场 `0.45s` `easeOutCubic` 滑行淡出、悬臂 3 色发光信号灯与路面停止线光条。
+  - `CameraRig` 修复「复位视角」状态，所有预设视角支持 `0.85s` `easeInOutCubic` 平滑 Fly-To（用户拖拽即取消），强制限制 `minDistance=42`、`maxDistance=520`、`minPolarAngle=0.08`、`maxPolarAngle=Math.PI*0.43`、目标点限位 `[-165, 165]` 与相机最低高度 `y>=14`，并实现「⟳ 环绕巡航」。
+
+#### 2. 本次验证结果
+- **生产构建**：`npm run build` (`tsc -b && vite build`) 成功退出（0 错误）。
+- **回归测试**：运行 `npx vitest run src/networkExpansion.test.ts src/dayCycle.test.ts src/narratorScenes.test.ts src/turnFairness.test.ts`，4 个测试文件共 42 项用例全部通过（42/42 passed）。
+- **浏览器实测**：访问 `http://127.0.0.1:5173/`，实测日景全景、夜景近景、俯视路网、黄昏沉浸全屏与退出全屏，全程 0 条控制台或网络报错；海面摩尔纹消失、岸线白沫与灯塔游船正常、夜间 Bloom 泛光清晰。
+- **远程主机迁移验证（`10.40.12.22` · `D:\Cityverse`）**：已在 Windows 主机（Node `v24.21.0` / npm `12.2.0`）执行 `npm ci`（168 packages，10s）与 `npm run build`（`tsc -b && vite build`，4.03s，0 报错），本机 `node_modules` 与 `dist` 已清理释放空间。
+- **抗锯齿与闪烁专项修复（2026-12-08）**：
+  - 修复原因：`EffectComposer` 默认关闭 WebGL2 MSAA（`samples: 0`）、纹理缺少各向异性过滤、Fractional DPR (`1.5`) 以及白天偏低的 Bloom 阈值导致掠射角闪烁与锯齿。
+  - 已实施优化：
+    - `src/City.tsx`：`PostProcessing` 显式构造 `HalfFloatType` + 4× 硬件 MSAA `WebGLRenderTarget`，并按线性空间顺序接入 `RenderPass -> UnrealBloomPass -> SMAAPass -> OutputPass`；`<Canvas>` 设为 `dpr={[1, 2]}`；白天 Bloom 阈值提升至 `1.02`（仅真 HDR 光源泛光，消除白天高光边缘闪烁）；阴影偏移调优（`bias=-0.0003`, `normalBias=0.09`）。
+    - `src/proceduralTextures.ts`：玻璃幕墙/石材/沥青纹理启用 `generateMipmaps=true` 与最高 `8×` 各向异性过滤，柔化幕墙窗格与沥青高频噪点对比度。
+    - `src/Ocean.tsx`：加强远距离高频波浪衰减消除海面泛光闪烁，并柔化灯塔光锥透明度。
+  - 验证结果：同步至 `10.40.12.22`（`D:\Cityverse`）执行 `npm run build` 0 报错通过（4.34s），浏览器实测日景全景与夜景近景 0 控制台/WebGL 报错，建筑立面与斜向道路边缘平滑清晰。
+
+### Milestone 2：6 项体验修复 + Phase 4 + Phase 5 全量收官（2026-12-08）
+
+#### 1. 修复的 6 项问题
+1. **真实毛玻璃折射质感（`src/style.css`）**：增强页面底层多组柔和径向氛围光，并将页面卡片（`rgba(14,28,44,0.46)`）与 3D 浮层控件（`rgba(10,20,34,0.44)`）升级为高饱和度透光 `backdrop-filter: blur(22px~24px) saturate(1.5~1.65)` 与顶部 1px 玻璃高光边，真正透出后方模糊光影。
+2. **修复夜间车灯光锥方向与造型（`src/proceduralTextures.ts`, `src/City.tsx`）**：修正此前欧拉角 `Rx*Ry` 导致的车灯光锥偏转问题，改用预旋转至 XZ 平面的 `PlaneGeometry` 配合纯 Y 轴偏航，并在 `createHeadlightBeamTexture()` 重绘柔和双束投影前大灯光锥，100% 沿车头正前方贴地投射。
+3. **白天 → 金色黄昏 → 蓝调时刻 → 夜晚平滑过渡（`src/dayCycle.ts`, `src/City.tsx`, `src/Ocean.tsx`）**：重构连续 `sunDirection(hour)` 并新增 `dayAtmosphere(hour)`（`golden`、`blueHour`、`nightLights`、`sunDirect`），取消 18:00 瞬间跳变环境贴图与硬开关路灯，实现日落余晖与入夜亮灯的丝滑连续渐变。
+4. **更清晰的默认视角（`src/City.tsx`）**：默认 `perspective` 视角由 `[265, 255, 285]` 拉近至 `[162, 122, 176]`（`target: [4, 6, 4]`），并保留 `默认视角 / 全岛鸟瞰 / 俯视路网 / 街区近景` 四档平滑 Fly-To 切换。
+5. **移除突兀的车辆入场光环（`src/City.tsx`）**：删除 `spawnRings` 地面光环，仅保留 `0.45s` `easeOutCubic` 贴地渐显缩放与 `0.38s` 离场滑行淡出。
+6. **城市时间快速跳转与 15 秒延时（`src/store.ts`, `src/City.tsx`）**：新增 `setCityHour(hour)`、`timelapse`（20× 昼夜流转），在画布工具栏增加 `🌅 06:30 / ☀️ 12:00 / 🌇 17:45 / 🌙 23:00` 快捷按钮、24 小时连续滑块与 `⏱ 延时` 按钮。
+
+#### 2. Phase 4 & Phase 5 新增核心能力
+- `src/simulation.ts` & `src/store.ts`：新增非侵入式 `spawnManualCar(start, end)`（不消耗 `sim.random()`），支持在 3D 路口交互放车或随机终点投放，保持需求守恒成立。
+- `src/routeGeometry.ts`：为 `routePolyline(path)` 增加有界缓存（上限 600 条），保障全城轨迹与单车生长动画流畅 60fps。
+- `src/City.tsx`：
+  - `SelectedVehicleVisuals`：地面双环呼吸 + `@react-three/drei` `<Html>` 毛玻璃弹簧悬浮卡 + 选中车辆规划轨迹 `0.65s` `easeOutCubic` 向前生长与切换/取消 `0.35s` 平滑淡出。
+  - `JunctionMarkers`：支持「🚗 放车」交互选点与悬停提示，常规点击弹出 3D 毛玻璃路口状态悬浮牌。
+  - `RoadHighlights` & `HeatmapOverlay3D`：封路道路放置 3D 红白施工路障、脉冲光幕与悬浮 3D 警示牌；新增「🔥 热力」3D 实时拥堵流光叠加层；导航路线升级为流动脉冲光球 + 起终点全息光柱。
+  - 录屏与 Word 配图辅助：支持 `🎬 16:9 录屏框`、`📸 静图`（高清 PNG 下载）、`⏺ 录屏`（WebM 视频录制下载）、底部毛玻璃演示字幕条（Lower Third）与全套快捷键（`1-4` 演示场景 / `Space` 暂停 / `H` 隐显控件 / `F` 全屏 / `C` 巡航 / `R` 复位）。
+- `src/AllTrajectoriesView.tsx`（**新增**）& `src/App.tsx`：新增「🗺 全城轨迹」独立视图，实时绘制全城在途车辆完整/剩余轨迹（`mix-blend-mode: screen`），支持按全部/排队/改道/手动投放筛选、Top 3 热门走廊统计、列表悬停高亮与点击直达 3D 跟随视角。
+
+#### 3. 远程 `10.40.12.22` (`D:\Cityverse`) 验证结果
+- **生产构建**：`npm run build` (`tsc -b && vite build`) 在 4.01s 内 0 报错通过，产出 `AllTrajectoriesView` 独立分包。
+- **全量回归测试**：在 `10.40.12.22` (`D:\Cityverse`) 运行完整 `npm test`（`vitest run`），全部 **15 个测试文件共 133 项用例 100% 通过**（`133/133 passed`，耗时 `21.83s`）。
+- **浏览器全场景实测**（`http://127.0.0.1:5173/`）：逐项验证默认近景、17:45 黄昏过渡、23:00 夜间前照灯方向、🚗 自由放车（#883 车辆毛玻璃浮卡 + 轨迹）、⛔ 封路处置（3D 路障 + 悬浮警示牌 + 导演聚焦 + 底部字幕条）、🗺 全城轨迹总览，全程 **0 条控制台/页面/WebGL 报错**。
+
+### Milestone 3：Phase 6 建模深化 + 零闪烁 GPU 轨迹 + 灯塔体积光束修复（2026-12-08）
+
+#### 1. 核心修复与建模升级
+- **灯塔体积光束与 `NaN` 修复（`src/Ocean.tsx`）**：
+  - 重写 `CoastalLighthouse` 光锥，尖端精准锚定灯笼室向两侧呈双束展开（42m），采用基于轴向衰减与轮廓菲涅尔边缘柔化的 `ShaderMaterial` 实现真实海雾光束效果；并对 `Ocean.tsx` 与 `City.tsx` `SkyDome` 中全部 GLSL `pow()` 与 `normalize()` 加上零向量/零底数保护，彻底消除夜间鸟瞰下 `UnrealBloomPass` 半浮点缓冲区被单像素 `NaN` 污染导致的右侧黑块。
+- **雕塑级多车型建模（`src/vehicleGeometries.ts` 新增 + `src/City.tsx`）**：
+  - 使用带倒角（`bevelEnabled`）的 `ExtrudeGeometry` 侧剖面拉伸出流线 **Sedan 轿车**（快背 + 尾翼）、**SUV**（硬朗引擎盖 + 车顶行李架）、**Van 厢货**（大曲率前风挡）、**Bus 城市巴士**（4.5m 全景玻璃窗 + 车顶电池/空调舱），并配双层深色轮胎与银色合金轮毂。
+- **建筑与滨海景观精修（`src/cityModels.ts`）**：
+  - 地标双塔增加退台玻璃冠层、发光冠檐与双层高亮大堂；中央圆形展馆增加半透明穹顶天窗与环形水池护城河；交通枢纽增加暖色候车大厅内透光；医院停机坪四角增加标识灯；住宅阳台改为通透玻璃护栏；建筑底部统一增加深色基座收边（强化接触阴影）；东岸防波堤增加木质栏杆并在栈桥旁停泊 2 艘微缩帆船。
+- **告别“土味圆环”与零闪烁选车轨迹（`src/City.tsx`）**：
+  - 新增 `GrowingGpuRibbon`：选车路径在 GPU 着色器中同步初始化 `uProgress = 0` 并按 `easeOutCubic` 向前绘制生长，彻底消灭点击选车时第一帧整条轨迹闪现的 Bug；
+  - 用 **4 角精密 L 型聚焦框（`CornerBracketReticle`）+ 车顶垂直细引线 + 悬浮菱形路标（`WaypointPin`）** 替换普通平面圆环，呈现高级工业/建筑级数字孪生质感。
+
+#### 2. 最终验证结果（`10.40.12.22` · `D:\Cityverse`）
+- **生产构建**：`npm run build` (`tsc -b && vite build`) 4.07s 通过，0 错误。
+- **全量测试**：`npm test` 全部 15 个测试文件共 133 项用例 100% 通过（`133/133 passed`，耗时 `21.99s`），确认 `buildingFootprints` 安全距离、需求守恒与交通动力学无任何退化。
+- **浏览器实测**（`http://127.0.0.1:5173/`）：验证街区近景雕塑车型与地标建筑、自由放车选车精密聚焦框 + 零闪烁 GPU 轨迹、以及夜间全岛鸟瞰下灯塔双体积光束正常（0 条控制台/WebGL 报错，右侧黑块完全消除）。
+
+---
+
+## 三、给后续 AI 的交接指南与协作规范
+
+> 注意：`10.40.12.22` 当前未安装 `git` CLI，因此每完成一个阶段后需在 Mac 端同步目录 `/Users/zcy666/develops/finger_seg_dist/Cityverse` 执行 `git commit` 保存阶段快照，再将最新 `.git` 与代码文档同步回 `D:\Cityverse`。
+
+1. **不可触碰的工程红线**：
+   - **禁止改动** `src/simulation.ts` 中现有 `sim.random()` 调用顺序与既有交通动力学逻辑；Phase 4 实现「手动投放车辆」时，请新增独立的 `spawnManualCar(start, end)`，直接向 `this.pending` 或 `this.cars` 注入车辆（使用独立自增 ID 或负/高段 ID 策略时注意不要与 `demands.length` 需求守恒统计冲突，建议仍记录到 `demands` 以便 `generated === completed + count + pending` 守恒成立！）。
+   - **禁止破坏** `src/cityModels.ts` 中的 `buildingFootprints` 安全距离（`networkExpansion.test.ts` 断言每栋建筑距道路 `> 7.8`）。
+   - **保留** `src/store.ts` 中 `reset()` 对 `dayElapsed: 0` 和 `daylightMode: 'auto'` 的重置契约（`dayCycle.test.ts` 与 `turnFairness.test.ts` 依赖此行为）。
+2. **Phase 4 核心待办摘要**：
+   - 替换 `City.tsx` 中选中车辆的头顶/地面硬圆环 `marker`：改为地面双层呼吸光环 + `@react-three/drei` `<Html>` 毛玻璃弹簧悬浮卡，并沿 `routePolyline(car.path)` 实现单车规划轨迹的 `easeOutCubic` 向前生长绘制与取消选中 `0.35s` 淡出。
+   - 升级 `NavigationRoute` 为流动脉冲光带 + 起终点全息旋转光柱。
+   - 实现用户自由「投放车辆」模式（3D/2D 悬停选点放车 + 专属落地光柱）。
+   - 清晰化演示模式（3D 封路路障/红白锥+红色动态光幕+悬浮标牌；预警限速琥珀光幕+悬浮标牌；剧本式导演 Fly-To 运镜与 15 秒日夜延时摄影；16:9 录屏框 + 高可读底部毛玻璃字幕条 + 静音快捷键 `1-6`/`Space`/`H`/`F`/`R`/`C` + 2× PNG Word 配图导出 / WebM 录屏导出）。
+   - 新增「3D 拥堵热力流光」开关与选中路口的 3D 毛玻璃悬浮状态牌。
+3. **Phase 5 核心待办摘要**：
+   - 新增 `src/AllTrajectoriesView.tsx`（「全城轨迹」视图），支持全城规划轨迹叠加、状态筛选（全部/低速/改道/手动投放）、悬停高亮与点击直达 3D 跟随。
+   - 最终跑通 `npm test`、`npm run build` 与全功能浏览器验收。
+4. **常用命令（Windows `10.40.12.22` · `D:\Cityverse`）**：
+   - SSH 登录远程目录：`ssh win` 后进入 `cd /d D:\Cityverse`
+   - 启动本地与局域网可访问服务：`npm run dev -- --host 0.0.0.0`（Mac 端浏览器可访问 `http://10.40.12.22:5173/`）
+   - 生产构建：`npm run build`
+   - 单元测试：`npm test`（或定向跑单个测试文件 `npx vitest run src/...`）

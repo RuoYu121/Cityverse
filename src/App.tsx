@@ -1,5 +1,6 @@
 import {Component, lazy, memo, Suspense, useEffect, useState, type ReactNode} from 'react';
 import {useShallow} from 'zustand/react/shallow';
+import {applySimScene} from './demoScenePresets';
 import EventPanel from './EventPanel';
 import DemoScenes from './DemoScenes';
 import NarratorPanel from './NarratorPanel';
@@ -16,6 +17,7 @@ import {names, nodes, routeDistance, type AdmissionAttempt, type AdmissionReason
 
 const City = lazy(() => import('./City'));
 const ResearchLab = lazy(() => import('./ResearchLab'));
+const AllTrajectoriesView = lazy(() => import('./AllTrajectoriesView'));
 const scenarioLabels: Record<Scenario, string> = {normal:'日常交通', peak:'早晚高峰', incident:'突发拥堵'};
 const denialLabels: Record<AdmissionReason, string> = {
   red:'红灯', yellow:'黄灯禁入', 'all-red':'等待全红清空', conflict:'路口轨迹冲突', yield:'让行保护转向',
@@ -46,13 +48,18 @@ function Header({onReset}: {onReset: () => void}) {
   </header>;
 }
 
-const TrafficViews = memo(function TrafficViews({start, end}: {start: number; end: number}) {
+const TrafficViews = memo(function TrafficViews({start, end, reducedMotion, onToggleReducedMotion}: {start: number; end: number; reducedMotion: boolean; onToggleReducedMotion: (v: boolean) => void}) {
   const replay = useCity(s => s.replay);
+  const theaterMode = useCity(s => s.theaterMode);
+  const hudHidden = useCity(s => s.hudHidden);
+  const recordingFrame169 = useCity(s => s.recordingFrame169);
+  const running = useCity(s => s.running);
+  const count = useCity(s => (s.replay?.frame.metrics ?? s.sim.history.at(-1))?.count ?? s.sim.cars.length);
+  const elapsed = useCity(s => Math.floor(s.sim.time));
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [view, setView] = useState<'3d' | '2d'>('3d');
+  const [view, setView] = useState<'3d' | '2d' | 'trajectories'>('3d');
   const [lowQuality, setLowQuality] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const map = <TrafficMap2D start={start} end={end}/>;
   function show3D(low: boolean) {
     if (failed) setRetry(n => n+1);
@@ -60,20 +67,47 @@ const TrafficViews = memo(function TrafficViews({start, end}: {start: number; en
     setView('3d');
     setLowQuality(low);
   }
+  function jumpTo3DVehicle(carId: number) {
+    const state = useCity.getState();
+    state.selectVehicle(carId);
+    state.setFollowing(true);
+    setView('3d');
+  }
+  const clock = [Math.floor(elapsed/60), elapsed%60].map(n => String(n).padStart(2,'0')).join(':');
   return <>
     <div className="traffic-view-bar" role="group" aria-label="交通视图">
       <button aria-pressed={view==='3d'&&!lowQuality&&!failed} onClick={() => show3D(false)}>3D 城市</button>
       <button aria-pressed={view==='2d'||failed} onClick={() => {setView('2d');setFailed(false);}}>2D 路网</button>
+      <button aria-pressed={view==='trajectories'} onClick={() => setView('trajectories')}>🗺 全城轨迹</button>
       <button aria-pressed={view==='3d'&&lowQuality&&!failed} onClick={() => show3D(true)}>低画质 3D</button>
-      <label className="traffic-motion"><input type="checkbox" checked={reducedMotion} onChange={e => setReducedMotion(e.target.checked)}/>减少动态效果</label>
+      {view==='3d'&&!failed && <button className="theater-toggle" aria-pressed={theaterMode} onClick={() => useCity.getState().setTheaterMode(!theaterMode)} title="进入全屏沉浸展示（F 全屏 / Esc 退出）">⛶ 沉浸全屏</button>}
+      <label className="traffic-motion"><input type="checkbox" checked={reducedMotion} onChange={e => onToggleReducedMotion(e.target.checked)}/>减少动态效果</label>
     </div>
-    <div className={view==='2d'?'scene showing-map':'scene'}>
-      {view==='2d' ? map : <SceneBoundary key={lowQuality + '-' + retry} onFailure={()=>setFailed(true)} fallback={<div className="scene-map-fallback">
+    <div className={`${view!=='3d'?'scene showing-map':'scene'}${theaterMode?' is-theater':''}${hudHidden?' is-hud-hidden':''}${recordingFrame169&&view==='3d'&&!theaterMode?' is-169-frame':''}`}>
+      {theaterMode && <div className="theater-hud-top">
+        <div className="theater-pill">
+          <span className="live-dot"/>
+          <strong>CITYVERSE</strong>
+          <span>{running?'运行中':'已暂停'} · {clock}</span>
+          <span>在途 {count.toFixed(0)} 辆</span>
+        </div>
+        <div className="theater-actions">
+          <button onClick={() => useCity.setState({running: !running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button>
+          <button onClick={() => useCity.getState().setHudHidden(!hudHidden)} title="快捷键 H">{hudHidden?'显隐控件 (H)':'隐藏控件 (H)'}</button>
+          <button onClick={() => useCity.getState().setTheaterMode(false)} title="快捷键 Esc">✕ 退出全屏</button>
+        </div>
+      </div>}
+      {hudHidden && theaterMode && <button className="hud-restore-chip" onClick={() => useCity.getState().setHudHidden(false)}>按 H 恢复界面</button>}
+      {view==='trajectories' ? (
+        <Suspense fallback={<p className="scene-loading" role="status">正在加载全城轨迹总览…</p>}>
+          <AllTrajectoriesView onJumpTo3D={jumpTo3DVehicle}/>
+        </Suspense>
+      ) : view==='2d' ? map : <SceneBoundary key={lowQuality + '-' + retry} onFailure={()=>setFailed(true)} fallback={<div className="scene-map-fallback">
         <p className="fallback" role="status">当前浏览器无法启动三维渲染，已切换到 2D 路网。</p>{map}
       </div>}>
         <Suspense fallback={<p className="scene-loading" role="status">正在加载三维城市…</p>}>
           <City lowQuality={lowQuality} reducedMotion={reducedMotion}/>
-          <div className="scene-bottom"><span>{replay?'拖动旋转 · 滚轮缩放 · 点击回放路口或道路':'拖动旋转 · 滚轮缩放 · 点击路口、道路或车辆查看'}</span><span>● 行驶　<span className="amber">● 等待</span></span></div>
+          <div className="scene-bottom"><span>{replay?'拖动旋转 · 滚轮缩放 · 点击回放路口或道路':'拖动旋转 · 滚轮缩放 · 点击路口、道路或车辆查看 · 快捷键 F 全屏 / H 隐显'}</span><span>● 行驶　<span className="amber">● 等待</span></span></div>
         </Suspense>
       </SceneBoundary>}
     </div>
@@ -230,11 +264,40 @@ export default function App() {
  const replaying = useCity(s=>Boolean(s.replay));
  const sim = useCity(s => s.sim);
  const route = useCity(s => s.route);
+ const theaterMode = useCity(s => s.theaterMode);
+ const hudHidden = useCity(s => s.hudHidden);
+ const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
  const [routeSnapshot, setRouteSnapshot] = useState<RouteSnapshot|null>(null);
  const [start, setStart] = useState(25), [end, setEnd] = useState(nodes.length - 1);
  const [planned, setPlanned] = useState<{sim: typeof sim; time: number}|null>(null);
  const routeTime = planned?.sim === sim ? planned.time : null;
  const setRouteTime = (time: number|null) => setPlanned(time===null ? null : {sim, time});
+
+ useEffect(() => {
+   const onKeyDown = (e: KeyboardEvent) => {
+     const tag = (e.target as HTMLElement | null)?.tagName;
+     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+     const state = useCity.getState();
+     if (e.key === 'Escape') {
+       if (state.spawnMode) state.setSpawnMode(false);
+       else if (state.theaterMode) state.setTheaterMode(false);
+     } else if (e.key === 'h' || e.key === 'H') {
+       state.setHudHidden(!state.hudHidden);
+     } else if (e.key === 'f' || e.key === 'F') {
+       state.setTheaterMode(!state.theaterMode);
+     } else if (e.key === 'c' || e.key === 'C') {
+       state.setAutoOrbit(!state.autoOrbit);
+     } else if (e.key === ' ') {
+       e.preventDefault();
+       useCity.setState({running: !state.running});
+     } else if (e.key === '1') applySimScene('daily');
+     else if (e.key === '2') applySimScene('peak');
+     else if (e.key === '3') applySimScene('closure');
+     else if (e.key === '4') applySimScene('incident');
+   };
+   window.addEventListener('keydown', onKeyDown);
+   return () => window.removeEventListener('keydown', onKeyDown);
+ }, []);
 
  useEffect(() => {
    let previous = performance.now();
@@ -265,7 +328,7 @@ export default function App() {
    setRouteTime(time);
  }
 
- return <div className="app clean-app">
+ return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion}>
   <Header onReset={()=>reset(sim.scenario)}/>
   <div className="clean-heading"><div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>城市交通，一目了然<span>。</span></h2></div><p>模拟交通状态，探索更高效的城市运行方式。</p></div>
   <div className="clean-workspace">
@@ -274,7 +337,7 @@ export default function App() {
      <div className="scenario-tabs" aria-label="交通场景">{(Object.keys(scenarioLabels) as Scenario[]).map(s=><button key={s} className={s===sim.scenario?'active':''} aria-pressed={s===sim.scenario} onClick={()=>reset(s)}>{scenarioLabels[s]}</button>)}</div>
     </div>
     <DemoScenes/>
-    <TrafficViews start={start} end={end}/>
+    <TrafficViews start={start} end={end} reducedMotion={reducedMotion} onToggleReducedMotion={setReducedMotion}/>
     <TrafficMetrics/>
    </div>
    <aside className="clean-sidebar">

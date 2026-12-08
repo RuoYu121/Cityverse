@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
 import {LineChart, type LineSeriesOption} from 'echarts/charts';
 import {GridComponent, TooltipComponent, type GridComponentOption, type TooltipComponentOption} from 'echarts/components';
-import {init, use, type ComposeOption, type ECharts} from 'echarts/core';
+import {init, use, graphic, type ComposeOption, type ECharts} from 'echarts/core';
 import {CanvasRenderer} from 'echarts/renderers';
 import {useCity} from './store';
 
@@ -30,16 +30,50 @@ export default function TrafficTrend() {
   useEffect(() => {
     const option: TrendOption = {
       animation: false,
-      grid: {top: 15, bottom: 24, left: 32, right: 32},
-      tooltip: {trigger: 'axis'},
-      xAxis: {type: 'category', data: sim.history.map(m => Math.floor(m.time) + 's'), axisLabel: {color: '#718c9c'}, axisLine: {lineStyle: {color: '#25414e'}}},
+      grid: {top: 18, bottom: 24, left: 36, right: 38},
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: 'rgba(9, 18, 30, 0.88)',
+        borderColor: 'rgba(56, 217, 192, 0.32)',
+        borderWidth: 1,
+        textStyle: {color: '#e2f1f5', fontSize: 11},
+        axisPointer: {lineStyle: {color: 'rgba(88, 180, 255, 0.35)', type: 'dashed'}},
+      },
+      xAxis: {type: 'category', boundaryGap: false, data: sim.history.map(m => Math.floor(m.time) + 's'), axisLabel: {color: '#7c99ab', fontSize: 10}, axisLine: {lineStyle: {color: 'rgba(148, 226, 213, 0.16)'}}},
       yAxis: [
-        {type: 'value', axisLabel: {color: '#718c9c'}, splitLine: {lineStyle: {color: '#1c303d'}}},
-        {type: 'value', min: 0, max: 100, axisLabel: {color: '#718c9c', formatter: '{value}%'}, splitLine: {show: false}},
+        {type: 'value', axisLabel: {color: '#7c99ab', fontSize: 10}, splitLine: {lineStyle: {color: 'rgba(148, 226, 213, 0.08)', type: 'dashed'}}},
+        {type: 'value', min: 0, max: 100, axisLabel: {color: '#7c99ab', fontSize: 10, formatter: '{value}%'}, splitLine: {show: false}},
       ],
       series: [
-        {name: '在途车辆', type: 'line', data: sim.history.map(m => m.count), symbol: 'none', lineStyle: {color: '#72e5c2', width: 2}, areaStyle: {color: '#72e5c2', opacity: .06}},
-        {name: '低速车辆占比', type: 'line', yAxisIndex: 1, data: sim.history.map(m => +m.congestion.toFixed(1)), symbol: 'none', lineStyle: {color: '#e9b671', width: 2}},
+        {
+          name: '在途车辆',
+          type: 'line',
+          smooth: 0.35,
+          data: sim.history.map(m => m.count),
+          symbol: 'none',
+          lineStyle: {color: '#38d9c0', width: 2.2, shadowColor: 'rgba(56, 217, 192, 0.45)', shadowBlur: 8},
+          areaStyle: {
+            color: new graphic.LinearGradient(0, 0, 0, 1, [
+              {offset: 0, color: 'rgba(56, 217, 192, 0.28)'},
+              {offset: 1, color: 'rgba(56, 217, 192, 0.0)'},
+            ]),
+          },
+        },
+        {
+          name: '低速车辆占比',
+          type: 'line',
+          smooth: 0.35,
+          yAxisIndex: 1,
+          data: sim.history.map(m => +m.congestion.toFixed(1)),
+          symbol: 'none',
+          lineStyle: {color: '#f59e0b', width: 2, shadowColor: 'rgba(245, 158, 11, 0.35)', shadowBlur: 6},
+          areaStyle: {
+            color: new graphic.LinearGradient(0, 0, 0, 1, [
+              {offset: 0, color: 'rgba(245, 158, 11, 0.16)'},
+              {offset: 1, color: 'rgba(245, 158, 11, 0.0)'},
+            ]),
+          },
+        },
       ],
     };
     chart.current?.setOption(option);

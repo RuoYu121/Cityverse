@@ -1,5 +1,6 @@
 // CV-28 one-click demo scenes. Every button fully configures the simulation for
 // one presentation moment - no manual setup, no ordering requirements.
+import {nodes} from './network';
 import {useCity} from './store';
 
 export type DemoScene={
@@ -9,8 +10,15 @@ export type DemoScene={
   target?:string;
 };
 
+function focusEdge(from:number,to:number,offset:[number,number,number]=[48,46,62]){
+  const a=nodes[from],b=nodes[to];
+  if(!a||!b)return;
+  const cx=(a.x+b.x)/2,cz=(a.z+b.z)/2;
+  useCity.getState().focusCamera([cx+offset[0],offset[1],cz+offset[2]],[cx,2,cz]);
+}
+
 export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
-  const {reset}=useCity.getState();
+  const {reset,setActiveDemo,focusCamera}=useCity.getState();
   // Demo scenes are self-contained presets: every knob is set explicitly so the
   // scene never depends on settings left over from a previous session.
   if(id==='daily'){
@@ -18,13 +26,17 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
     const sim=useCity.getState().sim;
     sim.mode='adaptive';sim.tidalDemand=true;
     useCity.setState({running:true,rate:1});
+    setActiveDemo({id:'daily',title:'▶ 日常运行',subtitle:'自适应信号 + 潮汐需求，观察全城昼夜车流演化'});
+    focusCamera([162,122,176],[4,6,4]);
     return '日常运行已加载：自适应信号 + 潮汐需求，城市时间从 08:00 开始，全天约 5 分钟走完。';
   }
   if(id==='peak'){
     reset('peak');
     const sim=useCity.getState().sim;
     sim.mode='adaptive';sim.tidalDemand=false;
-    useCity.setState({running:true,rate:1});
+    useCity.setState({running:true,rate:1,heatmap3D:true});
+    setActiveDemo({id:'peak',title:'▲ 晚高峰压力',subtitle:'发车密度 3.6× + 开启 3D 拥堵热力，观察自适应信号排队消散',focusNode:12});
+    focusCamera([128,92,138],[4,4,4]);
     return '晚高峰已加载：发车密度约为日常的 3.6 倍，观察自适应信号与排队消散。';
   }
   if(id==='closure'){
@@ -32,14 +44,18 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
     const sim=useCity.getState().sim;
     sim.mode='adaptive';sim.tidalDemand=false;
     sim.addEvent({key:'12-13',type:'closure',start:0,duration:240,speed:12});
-    useCity.setState({running:true,rate:1});
+    useCity.setState({running:true,rate:1,selectedRoad:'12-13',selected:12});
+    setActiveDemo({id:'closure',title:'⛔ 主干道封路处置',subtitle:'城市中枢 → 中央东路 [12-13] 封路 4 分钟，触发红白路障与动态改道',focusRoad:'12-13',focusNode:12});
+    focusEdge(12,13,[42,42,56]);
     return '封路处置已加载：中央大道封路 4 分钟，切到路线面板或观察改道提示。';
   }
   reset('normal');
   const sim=useCity.getState().sim;
   sim.tidalDemand=false;
   sim.incidentOverride=true;
-  useCity.setState({running:true,rate:1});
+  useCity.setState({running:true,rate:1,selectedRoad:'12-13',selected:12});
+  setActiveDemo({id:'incident',title:'⚠ 突发限速预警',subtitle:'中央东路双向 [12-13 / 13-12] 限速 6.5 km/h，周边路口协同改道',focusRoad:'12-13',focusNode:12});
+  focusEdge(12,13,[46,44,58]);
   return '预警限流已加载：中央东路限速生效，可在事件面板查看对照数据。';
 }
 

@@ -2,22 +2,25 @@ import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
 import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
 import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
 
-export type Kind='box'|'stone'|'glass'|'glow'|'lamp'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'water'|'canopy'|'arch';
+export type Kind='box'|'stone'|'glass'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
-export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],glow:[],lamp:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],water:[],canopy:[],arch:[]};
+export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],asphalt:[],asphaltDisc:[],glow:[],glowCool:[],lamp:[],beacon:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],foliageWarm:[],water:[],canopy:[],arch:[]};
 export const citySurfaces=surfaces.slice();
 export const buildingFootprints:Array<{parcelId:number;points:{x:number;z:number}[]}>=[];
-const C={stone:'#d4d2bf',light:'#ebe6d4',edge:'#b7bbaf',glass:'#397f8c',steel:'#4b656a',paving:'#8d9c92',path:'#c3b69b',gold:'#b79a64',wood:'#ab8963'};
+const C={stone:'#dcd8cb',light:'#eeeae0',edge:'#b8bdb2',glass:'#3a7f90',steel:'#3e5460',plinth:'#2b3c46',paving:'#8d9c92',path:'#c6baa2',gold:'#c4a46a',wood:'#a6825c'};
 function add(kind:Kind,x:number,y:number,z:number,w:number,h:number,d:number,color:string,ry=0,rx=0,rz=0){districtModels[kind].push({p:[x,y,z],s:[w,h,d],color,ry,rx,rz});}
 const box=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.stone,ry=0)=>add('box',x,y,z,w,h,d,c,ry);
 const stone=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.stone,ry=0)=>add('stone',x,y,z,w,h,d,c,ry);
 const glass=(x:number,y:number,z:number,w:number,h:number,d:number,c=C.glass,ry=0)=>add('glass',x,y,z,w,h,d,c,ry);
 const glow=(x:number,y:number,z:number,w:number,h:number,d:number,c='#ffdba4',ry=0)=>add('glow',x,y,z,w,h,d,c,ry);
+const glowCool=(x:number,y:number,z:number,w:number,h:number,d:number,c='#d7f1ff',ry=0)=>add('glowCool',x,y,z,w,h,d,c,ry);
+const beacon=(x:number,y:number,z:number,r=.32,c='#ff5f6d')=>add('beacon',x,y,z,r,r,r,c);
 const cylinder=(x:number,y:number,z:number,r:number,h:number,c=C.stone)=>add('cylinder',x,y,z,r,h,r,c);
 function tree(x:number,z:number,size=1,variant=0){
- cylinder(x,1.4*size+.7,z,.2*size,2.8*size,'#74634f');
- if(variant%3===0){add('cone',x,3.2*size+.7,z,1.55*size,4.2*size,1.55*size,'#477968');add('cone',x,4.5*size+.7,z,1.05*size,3*size,1.05*size,'#5d9074');}
- else {add('sphere',x,3.2*size+.7,z,1.65*size,2.05*size,1.5*size,variant%2?'#7b9b78':'#4d876d');add('sphere',x-.6*size,4.1*size,z+.4*size,1.25*size,1.4*size,1.2*size,'#92aa80');}
+ cylinder(x,1.4*size+.7,z,.2*size,2.8*size,'#725e4a');
+ if(variant%3===0){add('cone',x,3.2*size+.7,z,1.55*size,4.2*size,1.55*size,'#437867');add('cone',x,4.5*size+.7,z,1.05*size,3*size,1.05*size,'#5d9276');}
+ else if(variant%5===0){add('foliageWarm',x,3.25*size+.7,z,1.7*size,2.1*size,1.55*size,'#c8a66b');add('foliageWarm',x+.45*size,4.15*size,z-.35*size,1.15*size,1.35*size,1.15*size,'#d9be82');}
+ else {add('sphere',x,3.2*size+.7,z,1.65*size,2.05*size,1.5*size,variant%2?'#769c77':'#48866c');add('sphere',x-.6*size,4.1*size,z+.4*size,1.25*size,1.4*size,1.2*size,'#8fae81');}
 }
 function planter(x:number,z:number,w=3,d=3){stone(x,.85,z,w,.65,d,C.edge);box(x,1.2,z,w-.4,.1,d-.4,'#435f4e');}
 function bench(x:number,z:number,ry=0){stone(x,.92,z,3.5,.5,.8,C.wood,ry);box(x,1.45,z+.28,3.5,.65,.14,C.wood,ry);}
@@ -29,39 +32,71 @@ function roofGarden(x:number,z:number,y:number,w:number,d:number){box(x,y,z,w,.2
 
 /** Four-sided facade shared by the varied business district buildings. */
 function office(x:number,z:number,w:number,d:number,h:number,base=1.2,tint=C.glass){
+ stone(x,base+.35,z,w+.35,.7,d+.35,C.plinth);
  glass(x,base+h/2,z,w,h,d,tint);
  for(let yy=base+2;yy<base+h;yy+=3.1){
   box(x,yy,z,w+.22,.13,d+.22,C.edge);
-  for(let k=0;k<Math.floor(w/2);k++)if((k+Math.round(yy))%5===0){const dx=-w/2+1+k*2;for(const side of [-1,1])glow(x+dx,yy+1,z+side*(d/2+.04),1.15,1.45,.035,'#f1d8a7');}
-  for(let k=0;k<Math.floor(d/2);k++)if((k+Math.round(yy))%6===0){const dz=-d/2+1+k*2;for(const side of [-1,1])glow(x+side*(w/2+.04),yy+1,z+dz,.035,1.45,1.15,'#f1d8a7');}
+  for(let k=0;k<Math.floor(w/2);k++){
+   const dx=-w/2+1+k*2;
+   if((k+Math.round(yy))%5===0)for(const side of [-1,1])glow(x+dx,yy+1,z+side*(d/2+.04),1.15,1.45,.035,'#f3d59c');
+   else if((k*2+Math.round(yy))%7===0)for(const side of [-1,1])glowCool(x+dx,yy+1,z+side*(d/2+.04),1.1,1.35,.035,'#d4effc');
+  }
+  for(let k=0;k<Math.floor(d/2);k++){
+   const dz=-d/2+1+k*2;
+   if((k+Math.round(yy))%6===0)for(const side of [-1,1])glow(x+side*(w/2+.04),yy+1,z+dz,.035,1.45,1.15,'#f3d59c');
+   else if((k*3+Math.round(yy))%7===0)for(const side of [-1,1])glowCool(x+side*(w/2+.04),yy+1,z+dz,.035,1.35,1.1,'#d4effc');
+  }
  }
  for(let dx=-w/2;dx<=w/2+.01;dx+=2.3)for(const side of [-1,1])box(x+dx,base+h/2,z+side*d/2,.12,h,.18,C.light);
  for(let dz=-d/2;dz<=d/2+.01;dz+=2.3)for(const side of [-1,1])box(x+side*w/2,base+h/2,z+dz,.18,h,.12,C.light);
  stone(x,base+h+.15,z,w+.5,.45,d+.5,C.light);
  stone(x,base+h+1,z,w*.34,1.5,d*.36,C.steel);
+ if(h>=20){
+  for(const side of [-1,1]){
+   glowCool(x,base+h+.42,z+side*(d/2+.16),w*.78,.14,.05,'#c7ecff');
+   glowCool(x+side*(w/2+.16),base+h+.42,z,.05,.14,d*.78,'#c7ecff');
+  }
+  stone(x,base+h+1.9,z,w*.2,1.1,d*.22,C.edge);
+  cylinder(x,base+h+3.2,z,.09,2.5,C.steel);
+  beacon(x,base+h+4.5,z,.24);
+ }
  for(const dx of [-w/2,w/2])for(const dz of [-d/2,d/2])box(x+dx,base+h/2,z+dz,.3,h,.3,C.light);
 }
 function storefront(x:number,z:number,w:number,d:number){
+ stone(x,1.0,z,w+.3,.65,d+.3,C.plinth);
  stone(x,2.3,z,w,3.5,d,C.stone);glass(x,2.2,z+d/2+.02,w-.7,2.6,.1,'#497e82');
  for(let dx=-w/2+.5;dx<w/2;dx+=2.4)box(x+dx,2.2,z+d/2+.12,.12,2.8,.2,C.light);
  stone(x,3.9,z+d/2+.6,w+.4,.23,1.4,C.gold);glow(x,3.65,z+d/2+.95,w*.55,.17,.06);
+ glass(x,3.6,z+d/2+.85,w*.88,.08,1.35,'#72b6c2');
 }
 function curvedOffice(x:number,z:number){
  add('glassCylinder',x,16.8,z,5.2,31,6.8,'#457f8e');
  for(let y=3;y<33;y+=3.1){
   add('cylinder',x,y,z,5.35,.16,6.95,C.edge);
-  for(let i=0;i<12;i++)if((i+Math.round(y))%4===0){const angle=i/12*Math.PI*2;glow(x+Math.cos(angle)*5.24,y+1,z+Math.sin(angle)*6.84,1.1,1.5,.04,'#f1d8a7',Math.PI/2-angle);}
+  for(let i=0;i<12;i++){
+   const angle=i/12*Math.PI*2;
+   if((i+Math.round(y))%4===0)glow(x+Math.cos(angle)*5.24,y+1,z+Math.sin(angle)*6.84,1.1,1.5,.04,'#f1d8a7',Math.PI/2-angle);
+   else if((i*2+Math.round(y))%5===0)glowCool(x+Math.cos(angle)*5.24,y+1,z+Math.sin(angle)*6.84,1,1.35,.04,'#d2eefc',Math.PI/2-angle);
+  }
  }
  for(let i=0;i<16;i++){const angle=i/16*Math.PI*2;box(x+Math.cos(angle)*5.25,16.8,z+Math.sin(angle)*6.85,.14,31,.14,C.light);}
  add('cylinder',x,32.6,z,5.5,.5,7.1,C.light);add('glassCylinder',x,33.8,z,3.8,2,4.8,'#6b9a9c');add('cylinder',x,35,z,4,.35,5,C.light);
+ beacon(x,35.6,z,.24);
 }
 function business(x:number,z:number,index:number){
  if(index===5){
-  // Landmark: two unequal towers joined entirely inside their own city block.
-  storefront(x,z+8,25,8);office(x-6.7,z-2,9,12,49,4.2);office(x+6.5,z-4,8,10,38,4.2,'#568d94');
-  glass(x,24,z-3,5,3.4,5,'#669eaa');box(x,22.2,z-3,5.2,.35,5.2,C.light);
+  // Landmark: two unequal towers joined by a double-truss skybridge with crown lighting.
+  storefront(x,z+8,25,8);
+  glow(x,2.2,z+12.1,21,.5,.08,'#ffdba4');
+  office(x-6.7,z-2,9,12,49,4.2);office(x+6.5,z-4,8,10,38,4.2,'#568d94');
+  // Recessed crown setbacks & illuminated architectural cornices
+  glass(x-6.7,54.8,z-2,6.2,3.4,8.2,'#629fa8');stone(x-6.7,56.6,z-2,6.5,.4,8.5,C.light);
+  glass(x+6.5,43.8,z-4,5.4,3.0,6.8,'#68a3ab');stone(x+6.5,45.4,z-4,5.7,.35,7.1,C.light);
+  glass(x,24,z-3,5,3.4,5,'#669eaa');box(x,22.2,z-3,5.2,.35,5.2,C.light);box(x,25.8,z-3,5.2,.3,5.2,C.light);
+  glowCool(x,24,z-.42,4.4,.18,.06,'#c8ebff');
   roofGarden(x,z+8,4.2,23,6);for(const dx of [-9,9])tree(x+dx,z+8,.65,1);
-  cylinder(x-6.7,55,z-2,.16,4,C.steel);glow(x-6.7,57.1,z-2,.3,.3,.3,'#ffa575');
+  cylinder(x-6.7,59,z-2,.16,5.2,C.steel);beacon(x-6.7,61.8,z-2,.34);
+  cylinder(x+6.5,47.5,z-4,.13,4.2,C.steel);beacon(x+6.5,49.8,z-4,.28);
  }else if(index===0){
   storefront(x,z+7,24,9);office(x-4,z-3,14,14,20,4.2,'#528b8e');office(x-4,z-3,10,10,9,24.6,'#3e7682');
   roofGarden(x+9,z-1,4.3,4,12);pergola(x+8,z+8,5,5);
@@ -81,6 +116,7 @@ function hospital(x:number,z:number){
  for(const dx of [-5,5])cylinder(x+dx,2.6,z+12,.16,3.7,C.steel);
  glow(x+6,8,z+2.4,1,3.7,.1,'#f28f79');glow(x+6,8,z+2.45,3.7,1,.1,'#f28f79');
  cylinder(x+5,11.35,z-4,4.7,.2,'#5a7d79');box(x+5,11.49,z-4,4,.05,.6,C.light);for(const dx of [-1.7,1.7])box(x+5+dx,11.49,z-4,.6,.05,3.5,C.light);
+ for(const [hx,hz] of [[-3.3,-3.3],[3.3,-3.3],[-3.3,3.3],[3.3,3.3]])glow(x+5+hx,11.52,z-4+hz,.26,.12,.26,'#7ff2c2');
  parking(x-6,z+13,4);tree(x+12,z-11,.8,1);
 }
 function civic(x:number,z:number){
@@ -94,6 +130,7 @@ function civic(x:number,z:number){
 function transit(x:number,z:number){
  stone(x,.85,z,25,.55,24,C.light);
  add('canopy',x,3.5,z-4,12,6,17,'#699c9f');
+ glow(x,1.35,z-4,18,.18,14,'#ffdfa8');
  for(const dx of [-12,12])for(let dz=-11;dz<=3;dz+=3.5)cylinder(x+dx,2.3,z+dz,.16,3,C.steel);
  for(let dz=-11;dz<=3;dz+=3.5)add('arch',x,3.54,z+dz,12,6,4,C.light);
  glass(x,2.6,z+4.55,22,3.1,.12,'#4f7d83');box(x,1.1,z+8,24,.13,5,'#657b7b');
@@ -101,10 +138,14 @@ function transit(x:number,z:number){
  for(const dx of [-13,13])tree(x+dx,z-12,.8,2);
 }
 function museum(x:number,z:number){
- cylinder(x,1,z,12,.5,C.light);add('glassCylinder',x,4,z,10,6,10,'#589098');cylinder(x,7.2,z,12,.6,C.light);
+ add('water',x,.84,z,13.6,.2,13.6,'#388896');
+ cylinder(x,1.02,z,12,.55,C.light);add('glassCylinder',x,4,z,10,6,10,'#589098');cylinder(x,7.2,z,12,.6,C.light);
  for(let i=0;i<22;i++){const angle=i/22*Math.PI*2;box(x+Math.sin(angle)*10.2,4,z+Math.cos(angle)*10.2,.23,6.1,.35,C.gold,angle);}
- cylinder(x,8,z,8.8,1.1,C.stone);roofGarden(x,z,8.65,10,7);
- box(x,1,z+12,7,.2,6,C.path);for(const dx of [-11,11]){tree(x+dx,z+11,.9,1);bench(x+dx,z+7);}
+ cylinder(x,7.9,z,8.8,.95,C.stone);
+ add('sphere',x,8.65,z,6.1,2.35,6.1,'#86c4cc');
+ cylinder(x,11.1,z,.22,.9,C.gold);
+ glow(x,7.25,z,20.2,.08,20.2,'#ffdfa8');
+ box(x,1.05,z+12,7,.24,6,C.path);for(const dx of [-11,11]){tree(x+dx,z+11,.9,1);bench(x+dx,z+7);}
 }
 function industry(x:number,z:number,index:number){
  if(index===9){
@@ -149,9 +190,10 @@ function garden(x:number,z:number,index:number){
 function residential(x:number,z:number,variant:number){
  for(const side of [-1,1]){
   const bx=x+side*6,h=side===1?16:21,bz=z-3;
-  stone(bx,.8+h/2,bz,9,h,16,variant%2?'#c4c5b0':'#cdd0bd');
+  stone(bx,1.1,bz,9.3,.6,16.3,C.plinth);
+  stone(bx,.8+h/2,bz,9,h,16,variant%2?'#cbc8b9':'#d7d3c4');
   for(let y=3;y<h;y+=3){
-   for(const front of [-1,1]){glass(bx,y,bz+front*8.03,7,1.8,.08,'#5c8e92');stone(bx,y-.95,bz+front*8.7,9,.22,1.6,C.light);box(bx,y-.3,bz+front*9.4,8.6,.7,.09,C.steel);}
+   for(const front of [-1,1]){glass(bx,y,bz+front*8.03,7,1.8,.08,'#5c8e92');stone(bx,y-.95,bz+front*8.7,9,.22,1.6,C.light);glass(bx,y-.3,bz+front*9.4,8.6,.7,.07,'#73aeb8');}
   }
   roofGarden(bx,bz,h+1,7,13);
  }
@@ -221,17 +263,21 @@ for(const {parcel:p,kind} of districtSites){
 for(let i=0;i<terrainOutline.length;i++){
  const a=terrainOutline[i],b=terrainOutline[(i+1)%terrainOutline.length];line(a,b,.12,.12,-1.1,'#62afad','glow');
 }
-// Roads, paint, crossings and signal posts all use the same geometric graph.
+export function signalHeadPosition(e:{from:number;to:number;dx:number;dz:number}){
+ const p=lanePoint(e.from,e.to,stopProgress(e.from,e.to));
+ return {x:p.x-e.dz*1.25-e.dx*.28,y:4.35,z:p.z+e.dx*1.25-e.dz*.28};
+}
+// Roads, paint, crossings and cantilever signal posts all use the same geometric graph.
 for(const e of edges.filter(e=>e.from<e.to)){
  const a=nodes[e.from],b=nodes[e.to],angle=Math.atan2(e.dx,e.dz);
- box((a.x+b.x)/2,.13,(a.z+b.z)/2,9,.18,e.length,'#34474b',angle);
+ add('asphalt',(a.x+b.x)/2,.13,(a.z+b.z)/2,9,.18,e.length,'#314149',angle);
  const start=junctionRadii[e.from]+1,end=e.length-junctionRadii[e.to]-1;
  for(const side of [-1,1])line({x:a.x+e.dx*start-e.dz*side*4.2,z:a.z+e.dz*start+e.dx*side*4.2},{x:a.x+e.dx*end-e.dz*side*4.2,z:a.z+e.dz*end+e.dx*side*4.2},.08,.025,.235,'#b9c5b4');
  for(let distance=start+2;distance<end-1;distance+=5)box(a.x+e.dx*distance,.235,a.z+e.dz*distance,.1,.025,2.2,'#c4bb93',angle);
  const mid={x:(a.x+b.x)/2-e.dz*6,z:(a.z+b.z)/2+e.dx*6};
  if(roadClear(mid,.3))lamp(mid.x,mid.z,angle);
 }
-for(const n of nodes)cylinder(n.x,.13,n.z,junctionRadii[n.id],.18,'#34474b');
+for(const n of nodes)add('asphaltDisc',n.x,.13,n.z,junctionRadii[n.id],.18,junctionRadii[n.id],'#314149');
 for(const e of edges){
  const p=lanePoint(e.from,e.to,stopProgress(e.from,e.to)),angle=Math.atan2(e.dx,e.dz),mid=lanePoint(e.from,e.to,.5);
  if(e.length-junctionRadii[e.from]-junctionRadii[e.to]>13){
@@ -241,10 +287,33 @@ for(const e of edges){
  box(p.x,.255,p.z,3,.035,.25,'#dbe0c9',angle);
  // Zebra bars remain outside the junction centre, oriented to the approach.
  for(let j=-1;j<=1;j++)box(p.x+e.dx*1.3-e.dz*j,.26,p.z+e.dz*1.3+e.dx*j,.5,.035,1.3,'#d4dccc',angle);
- const sx=p.x-e.dz*2.7,sz=p.z+e.dx*2.7;box(sx,1.8,sz,.16,3.6,.16,C.steel);box(sx,3.7,sz,.6,1.65,.45,'#1b3038',angle);
+ // Sleek L-arm cantilever signal pole reaching over the lane
+ const sx=p.x-e.dz*3.05,sz=p.z+e.dx*3.05,hx=p.x-e.dz*1.25,hz=p.z+e.dx*1.25;
+ box(sx,2.25,sz,.16,4.5,.16,C.steel);
+ box((sx+hx)/2,4.45,(sz+hz)/2,1.95,.13,.13,C.steel,angle);
+ box(hx,4.35,hz,1.5,.55,.32,'#162630',angle);
 }
-// A promenade follows the irregular eastern shore; planting avoids traffic lanes.
+// A promenade follows the irregular eastern shore with seawall, wooden rails, bollards & pier.
 for(let i=0;i<shoreline.length-1;i+=4){
- const a=shoreline[i],b=shoreline[Math.min(i+4,shoreline.length-1)],length=Math.hypot(b.x-a.x,b.z-a.z),nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length,start={x:a.x+nx*6,z:a.z+nz*6},end={x:b.x+nx*6,z:b.z+nz*6};line(start,end,2.7,.12,.4,'#b5ad92');
+ const a=shoreline[i],b=shoreline[Math.min(i+4,shoreline.length-1)],length=Math.hypot(b.x-a.x,b.z-a.z),nx=-(b.z-a.z)/length,nz=(b.x-a.x)/length,start={x:a.x+nx*6,z:a.z+nz*6},end={x:b.x+nx*6,z:b.z+nz*6};
+ line(start,end,2.9,.14,.42,'#b8b099');
+ line({x:a.x+nx*2.1,z:a.z+nz*2.1},{x:b.x+nx*2.1,z:b.z+nz*2.1},.75,1.35,-.45,'#5e6e74');
+ line({x:a.x+nx*2.35,z:a.z+nz*2.35},{x:b.x+nx*2.35,z:b.z+nz*2.35},.12,.1,.88,C.wood);
  const point={x:(start.x+end.x)/2+nx*3,z:(start.z+end.z)/2+nz*3};if(roadClear(point,2))tree(point.x,point.z,.85,i);
+ if(i%8===0){const lp={x:(start.x+end.x)/2-nx*1.8,z:(start.z+end.z)/2-nz*1.8};if(roadClear(lp,1.5))lamp(lp.x,lp.z,Math.atan2(nx,nz));}
+}
+// Scenic wooden pier jutting into the eastern bay + 2 moored marina sailboats
+{
+ const idx=Math.floor(shoreline.length*0.48),a=shoreline[idx],b=shoreline[Math.min(idx+2,shoreline.length-1)];
+ const len=Math.hypot(b.x-a.x,b.z-a.z),nx=-(b.z-a.z)/len,nz=(b.x-a.x)/len,ang=Math.atan2(nx,nz);
+ const px=a.x-nx*7.5,pz=a.z-nz*7.5;
+ box(px,-.45,pz,3.6,.22,16,C.wood,ang);
+ box(a.x-nx*15,-.45,a.z-nz*15,6.4,.24,4.2,C.wood,ang);
+ lamp(a.x-nx*15,a.z-nz*15,ang);
+ for(const side of [-1,1]){
+  const bx=a.x-nx*12+nz*side*5.2,bz=a.z-nz*12-nx*side*5.2;
+  box(bx,-.95,bz,1.5,.5,4.2,'#edf3f7',ang+Math.PI/2);
+  glass(bx,-.52,bz,1.0,.42,1.6,'#3a6c80',ang+Math.PI/2);
+  cylinder(bx,1.1,bz,.045,3.2,'#d4dee6');
+ }
 }

@@ -1,210 +1,2311 @@
-import {memo,useLayoutEffect,useMemo,useRef,useState,useEffect} from 'react';
-import {Canvas,useFrame,useThree} from '@react-three/fiber';
-import {OrbitControls,Line} from '@react-three/drei';
-import {Color,InstancedMesh,Object3D,Vector3,Vector2,Quaternion,Shape as ThreeShape,ExtrudeGeometry,Float32BufferAttribute,BoxGeometry,CylinderGeometry,ConeGeometry,IcosahedronGeometry,TorusGeometry,PMREMGenerator,ACESFilmicToneMapping,PCFSoftShadowMap,DoubleSide,DataTexture,RGBAFormat,AdditiveBlending,MeshBasicMaterial,MeshStandardMaterial,HemisphereLight,DirectionalLight,Mesh,Sphere} from 'three';
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Canvas, useFrame, useThree} from '@react-three/fiber';
+import {Html, Line, OrbitControls} from '@react-three/drei';
+import {
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  BackSide,
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DataTexture,
+  DirectionalLight,
+  DoubleSide,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
+  Group,
+  HalfFloatType,
+  HemisphereLight,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  Object3D,
+  PCFSoftShadowMap,
+  PlaneGeometry,
+  PMREMGenerator,
+  Quaternion,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
+  Shape as ThreeShape,
+  Sphere,
+  SphereGeometry,
+  Texture,
+  TorusGeometry,
+  Vector2,
+  Vector3,
+  WebGLRenderTarget,
+} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js';
+import {SMAAPass} from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {RoundedBoxGeometry} from 'three-stdlib';
 import type {OrbitControls as OrbitControlsType} from 'three-stdlib';
-import {roadHighlights,selectedVehicle,useCity} from './store';
-import {nodes,edges,lanePoint,carPose,entryProgress,stopProgress,laneAxis} from './simulation';
-import {junctionRadii} from './network';
-import {districtModels,citySurfaces,type Kind,type Part} from './cityModels';
-import {dayState,type DaylightMode} from './dayCycle';
+import {
+  citySurfaces,
+  districtModels,
+  signalHeadPosition,
+  type Kind,
+  type Part,
+} from './cityModels';
+import {dayAtmosphere, dayState, sunDirection, type DaylightMode} from './dayCycle';
+import {junctionRadii, names} from './network';
 import Ocean from './Ocean';
+import {
+  createAsphaltTexture,
+  createFacadeTextures,
+  createHeadlightBeamTexture,
+  createStoneTexture,
+} from './proceduralTextures';
 import {routePolyline} from './routeGeometry';
-const STREETLIGHT_BRIGHTNESS=2;
-const roadLanes=edges.map(edge=>({
- ...edge,
- start:lanePoint(edge.from,edge.to,entryProgress(edge.from,edge.to)),
- end:lanePoint(edge.from,edge.to,stopProgress(edge.from,edge.to)),
+import {carPose, edges, entryProgress, lanePoint, nodes, stopProgress} from './simulation';
+import {roadHighlights, selectedVehicle, useCity} from './store';
+import {createVehicleGeometrySet, type VehicleClass} from './vehicleGeometries';
+
+type ViewPreset = 'perspective' | 'overview' | 'top' | 'closeup';
+
+const VEHICLE_CLASSES: VehicleClass[] = ['sedan', 'suv', 'van', 'bus'];
+const CLASS_LABELS: Record<VehicleClass, string> = {
+  sedan: '轿车',
+  suv: 'SUV',
+  van: '厢货',
+  bus: '巴士',
+};
+
+const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+const roadLanes = edges.map(edge => ({
+  ...edge,
+  start: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
+  end: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
 }));
-function Shape({kind}:{kind:Kind}){
- const geometry=useMemo(()=>{
-  if(kind==='stone')return new RoundedBoxGeometry(1,1,1,2,.035);
-  if(kind==='canopy')return new CylinderGeometry(1,1,1,28,1,true,-Math.PI/2,Math.PI).rotateX(-Math.PI/2);
-  if(kind==='arch')return new TorusGeometry(1,.018,4,32,Math.PI);
-  if(['cylinder','glassCylinder','water'].includes(kind))return new CylinderGeometry(1,1,1,32);
-  if(kind==='cone')return new ConeGeometry(1,1,12);
-  if(kind==='sphere')return new IcosahedronGeometry(1,2);
-  return new BoxGeometry();
- },[kind]);
- useEffect(()=>()=>geometry.dispose(),[geometry]);
- return <primitive object={geometry} attach="geometry"/>;
-}
-const StaticBatch=memo(function StaticBatch({kind,parts}:{kind:Kind;parts:Part[]}){
- const ref=useRef<InstancedMesh>(null),dummy=useMemo(()=>new Object3D(),[]),yaw=useMemo(()=>new Quaternion(),[]),axis=useMemo(()=>new Vector3(0,1,0),[]);
- const lightMaterial=useRef<MeshBasicMaterial>(null),palette=useMemo(()=>({day:new Color('#8c9384'),night:new Color('#fff0d1'),off:new Color('#526361'),on:new Color('#ffe6b3'),target:new Color()}),[]);
- useFrame((_,delta)=>{if(!lightMaterial.current)return;const state=useCity.getState(),day=dayState(state.dayElapsed,state.daylightMode);if(kind==='lamp')lightMaterial.current.color.copy(day.lampsOn?palette.on:palette.off).multiplyScalar(day.lampsOn?STREETLIGHT_BRIGHTNESS:1);else lightMaterial.current.color.lerp(palette.target.copy(palette.day).lerp(palette.night,1-day.daylight),1-Math.exp(-6*delta));});
- useLayoutEffect(()=>{const mesh=ref.current!;parts.forEach((p,i)=>{dummy.position.set(...p.p);dummy.scale.set(...p.s);dummy.rotation.set(p.rx??0,p.ry??0,p.rz??0);dummy.quaternion.premultiply(yaw.setFromAxisAngle(axis,p.yaw??0));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,new Color(p.color));});mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();},[parts,dummy,yaw,axis]);
- const glazing=['glass','glassCylinder','canopy'].includes(kind);
- return <instancedMesh name={`city-${kind}`} ref={ref} args={[undefined,undefined,parts.length]} castShadow={!['glow','lamp','water'].includes(kind)} receiveShadow={kind!=='glow'&&kind!=='lamp'}><Shape kind={kind}/>{kind==='glow'||kind==='lamp'?<meshBasicMaterial ref={lightMaterial} color={kind==='lamp'?'#526361':'#8c9384'} toneMapped={false}/>:glazing?<meshPhysicalMaterial roughness={.22} metalness={.45} clearcoat={.65} side={kind==='canopy'?DoubleSide:undefined}/>:kind==='water'?<meshPhysicalMaterial roughness={.16} metalness={.3} clearcoat={1}/>:<meshStandardMaterial roughness={kind==='stone'?.78:.85} metalness={.05}/>}</instancedMesh>;
-});
-const SurfaceBatch=memo(function SurfaceBatch({kind}:{kind:typeof citySurfaces[number]['kind']}){
- const geometry=useMemo(()=>{
-  const pieces=citySurfaces.filter(s=>s.kind===kind).map(s=>{const shape=new ThreeShape(s.points.map(p=>new Vector2(p.x,-p.z))),g=new ExtrudeGeometry(shape,{depth:s.depth,bevelEnabled:false,steps:1});g.rotateX(-Math.PI/2);g.translate(0,s.top-s.depth,0);const color=new Color(s.color),count=g.getAttribute('position').count,colors=new Float32Array(count*3);for(let i=0;i<count;i++){colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;}g.setAttribute('color',new Float32BufferAttribute(colors,3));return g;});
-  const merged=mergeGeometries(pieces)!;pieces.forEach(g=>g.dispose());return merged;
- },[kind]);useEffect(()=>()=>geometry.dispose(),[geometry]);
- return <mesh geometry={geometry} receiveShadow castShadow={kind==='terrain'}><meshStandardMaterial vertexColors roughness={.9}/></mesh>;
-});
-const Town=memo(function Town(){return <>{(['terrain','paving','grass'] as const).map(k=><SurfaceBatch key={k} kind={k}/>)}{(Object.keys(districtModels) as Kind[]).filter(k=>districtModels[k].length).map(k=><StaticBatch key={k} kind={k} parts={districtModels[k]}/>)}<StreetLightPools/></>;});
-function StreetLightPools(){
- const ref=useRef<InstancedMesh>(null),material=useRef<MeshBasicMaterial>(null);
- const texture=useMemo(()=>{const size=64,data=new Uint8Array(size*size*4);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4,r=Math.hypot((x+.5)/size*2-1,(y+.5)/size*2-1);data[i]=data[i+1]=data[i+2]=255;data[i+3]=Math.round(Math.max(0,1-r)**2*255);}const t=new DataTexture(data,size,size,RGBAFormat);t.needsUpdate=true;return t;},[]);
- useEffect(()=>()=>texture.dispose(),[texture]);
- useLayoutEffect(()=>{const dummy=new Object3D();districtModels.lamp.forEach((p,i)=>{dummy.position.set(p.p[0],.63,p.p[2]);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(7,7,1);dummy.updateMatrix();ref.current!.setMatrixAt(i,dummy.matrix);});ref.current!.instanceMatrix.needsUpdate=true;ref.current!.computeBoundingSphere();},[]);
- useFrame(()=>{const state=useCity.getState(),on=dayState(state.dayElapsed,state.daylightMode).lampsOn;ref.current!.visible=on;material.current!.opacity=on?.28*STREETLIGHT_BRIGHTNESS:0;});
- return <instancedMesh name="streetlight-pools" ref={ref} args={[undefined,undefined,districtModels.lamp.length]} visible={false}><planeGeometry/><meshBasicMaterial ref={material} map={texture} color="#ffd086" transparent opacity={0} blending={AdditiveBlending} depthWrite={false} toneMapped={false}/></instancedMesh>;
-}
-const Lighting=memo(function Lighting({lowQuality,reducedMotion}:{lowQuality:boolean;reducedMotion:boolean}){
- const {gl,scene,invalidate}=useThree(),mode=useCity(s=>s.daylightMode);
- const hemisphere=useRef<HemisphereLight>(null),sun=useRef<DirectionalLight>(null),fill=useRef<DirectionalLight>(null);
- const palette=useMemo(()=>({night:new Color('#081723'),day:new Color('#263f46'),dusk:new Color('#805b55'),moon:new Color('#a6c8df'),sun:new Color('#ffedcf'),warm:new Color('#ffb36f'),target:new Color()}),[]);
- // The light direction stays fixed, so changing its brightness reuses the shadow map.
- useEffect(()=>{const previous=gl.shadowMap.autoUpdate;gl.shadowMap.autoUpdate=false;gl.shadowMap.needsUpdate=true;invalidate();return()=>{gl.shadowMap.autoUpdate=previous;gl.shadowMap.needsUpdate=true;};},[gl,invalidate]);
- useEffect(()=>{if(lowQuality)return;const generator=new PMREMGenerator(gl),room=new RoomEnvironment(),environment=generator.fromScene(room,.04),previous=scene.environment,previousIntensity=scene.environmentIntensity;scene.environment=environment.texture;scene.environmentIntensity=.08+.22*dayState(0).daylight;room.dispose();generator.dispose();invalidate();return()=>{scene.environment=previous;scene.environmentIntensity=previousIntensity;environment.dispose();};},[gl,scene,invalidate,lowQuality]);
- useEffect(()=>invalidate(),[mode,reducedMotion,invalidate]);
- useFrame((_,delta)=>{
-  const state=useCity.getState(),day=dayState(state.dayElapsed,state.daylightMode),alpha=reducedMotion?1:1-Math.exp(-6*delta);let pending=false;
-  const scalar=(value:number,target:number)=>{if(Math.abs(value-target)>.001)pending=true;return value+(target-value)*alpha;};
-  const color=(value:Color,target:Color)=>{if(Math.max(Math.abs(value.r-target.r),Math.abs(value.g-target.g),Math.abs(value.b-target.b))>.001)pending=true;value.lerp(target,alpha);};
-  const sky=palette.target.copy(palette.night).lerp(palette.day,day.daylight).lerp(palette.dusk,day.twilight*.32);
-  if(scene.background instanceof Color){color(scene.background,sky);scene.fog?.color.copy(scene.background);}
-  scene.environmentIntensity=scalar(scene.environmentIntensity,.08+.22*day.daylight);
-  hemisphere.current!.intensity=scalar(hemisphere.current!.intensity,.25+.6*day.daylight);
-  sun.current!.intensity=scalar(sun.current!.intensity,.55+2.15*day.daylight);
-  color(sun.current!.color,palette.target.copy(palette.moon).lerp(palette.sun,day.daylight).lerp(palette.warm,day.twilight*.8));
-  fill.current!.intensity=scalar(fill.current!.intensity,.45+.15*day.daylight);
-  if(!reducedMotion&&((state.running&&!state.replay)||pending))invalidate();
- });
- return <><hemisphereLight name="ambient-sky" ref={hemisphere} args={['#d8eeef','#63776a',.7]}/><directionalLight name="sun-light" ref={sun} castShadow position={[-145,245,128]} intensity={2.1} color="#ffedcf" shadow-mapSize={[2048,2048]} shadow-camera-left={-250} shadow-camera-right={250} shadow-camera-top={250} shadow-camera-bottom={-250} shadow-camera-near={1} shadow-camera-far={650} shadow-bias={-.00015} shadow-normalBias={.08}/><directionalLight ref={fill} position={[60,65,-80]} intensity={.55} color="#a7d4df"/></>;
-});
-function Traffic({lowQuality,reducedMotion}:{lowQuality:boolean;reducedMotion:boolean}){
- const invalidate=useThree(s=>s.invalidate);
- useEffect(()=>useCity.subscribe((state,last)=>{if(state.sim!==last.sim||state.revision!==last.revision||state.running!==last.running||state.inspection!==last.inspection||state.following!==last.following||state.replay!==last.replay)invalidate();}),[invalidate]);
- const body=useRef<InstancedMesh>(null),glass=useRef<InstancedMesh>(null),wheels=useRef<InstancedMesh>(null),head=useRef<InstancedMesh>(null),tail=useRef<InstancedMesh>(null),signals=useRef<InstancedMesh>(null);
- const marker=useRef<Mesh>(null),vehicleIds=useRef<number[]>([]);
- const trafficBounds=useMemo(()=>new Sphere(new Vector3(),240),[]);
- const lights=useMemo(()=>['#ff7765','#ffd17c','#7df0b1','#243831','#ff735b','#963a38'].map(color=>new Color(color)),[]);
- const dummy=useMemo(()=>new Object3D(),[]),colors=useMemo(()=>['#91d8c1','#edf0d9','#c4a77b','#7aa9c2'].map(c=>new Color(c)),[]),poses=useRef(new Map<number,{x:number;z:number;angle:number}>());
- useFrame((_,delta)=>{
-  const state=useCity.getState(),sim=state.sim,replay=state.replay?.frame,vehicles=replay?.vehicles??sim.cars;const active=new Set<number>();
-  if(state.running&&!reducedMotion&&!replay)invalidate();
-  const selected=replay?undefined:selectedVehicle(state)?.id;
-  marker.current!.visible=false;
-  vehicleIds.current.length=vehicles.length;
-  const place=(mesh:InstancedMesh,i:number,x:number,y:number,z:number,sx:number,sy:number,sz:number,angle:number,roll=0)=>{dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(0,angle,roll);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);};
-  vehicles.forEach((c,i)=>{
-   vehicleIds.current[i]=c.id;active.add(c.id);const target='x' in c?c:carPose(c);let p=poses.current.get(c.id);if(!p||Math.hypot(p.x-target.x,p.z-target.z)>8){p={...target};poses.current.set(c.id,p);}const factor=state.running&&!reducedMotion&&!replay?Math.min(1,delta*20):1;p.x+=(target.x-p.x)*factor;p.z+=(target.z-p.z)*factor;p.angle+=Math.atan2(Math.sin(target.angle-p.angle),Math.cos(target.angle-p.angle))*factor;
-   const {x,z,angle}=p,co=Math.cos(angle),si=Math.sin(angle),long=c.id%7===0;
-   place(body.current!,i,x,.75,z,1.65,.75,long?3.5:3.2,angle);body.current!.setColorAt(i,colors[c.id%4]);
-   if(selected===c.id){marker.current!.visible=true;marker.current!.position.set(x,2.15,z);}
-   if(lowQuality)return;
-   place(glass.current!,i,x-si*.2,1.3,z-co*.2,1.35,.65,long?2.1:1.7,angle);
-   for(let w=0;w<4;w++){const lx=w%2?.82:-.82,lz=w>1?1.05:-1.05;place(wheels.current!,i*4+w,x+lx*co+lz*si,.42,z-lx*si+lz*co,.34,.22,.34,angle,Math.PI/2);}
-   for(let k=0;k<2;k++){const lx=k?.55:-.55;place(head.current!,i*2+k,x+lx*co+1.65*si,.84,z-lx*si+1.65*co,.35,.2,.12,angle);place(tail.current!,i*2+k,x+lx*co-1.65*si,.84,z-lx*si-1.65*co,.35,.2,.12,angle);tail.current!.setColorAt(i*2+k,lights[c.speed<1?4:5]);}
-  });
-  for(const id of poses.current.keys())if(!active.has(id))poses.current.delete(id);
-  for(const [ref,multiplier] of [[body,1],[glass,1],[wheels,4],[head,2],[tail,2]] as const){const mesh=ref.current;if(!mesh)continue;mesh.count=vehicles.length*multiplier;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
-  edges.forEach((e,i)=>{const p=lanePoint(e.from,e.to,stopProgress(e.from,e.to)),dx=e.dx,dz=e.dz,s=replay?.signals[e.to]??sim.signals[e.to],axis=laneAxis(e.from,e.to);
-   const activeLight=s.clearance||s.axis!==axis?0:s.yellow?1:2;
-   for(let j=0;j<3;j++){place(signals.current!,i*3+j,p.x-dz*2.7-dx*.26,4.2-j*.5,p.z+dx*2.7-dz*.26,.18,.18,.18,0);signals.current!.setColorAt(i*3+j,new Color(j===activeLight?['#ff7765','#ffd17c','#7df0b1'][j]:'#243831'));}
-  });signals.current!.instanceMatrix.needsUpdate=true;signals.current!.instanceColor!.needsUpdate=true;
- });
- return <><instancedMesh name="traffic-vehicles" ref={body} boundingSphere={trafficBounds} onClick={event=>{
-  if(event.instanceId===undefined||useCity.getState().replay)return;
-  const id=vehicleIds.current[event.instanceId];
-  if(id===undefined)return;
-  event.stopPropagation();useCity.getState().selectVehicle(id);
- }} args={[undefined,undefined,300]} frustumCulled={false}><boxGeometry/><meshStandardMaterial roughness={.4} metalness={.25}/></instancedMesh>{!lowQuality&&<><instancedMesh ref={glass} args={[undefined,undefined,300]} frustumCulled={false}><boxGeometry/><meshStandardMaterial color="#264d63" metalness={.4} roughness={.2}/></instancedMesh><instancedMesh ref={wheels} args={[undefined,undefined,1200]} frustumCulled={false}><cylinderGeometry args={[1,1,1,8]}/><meshStandardMaterial color="#18242b"/></instancedMesh><instancedMesh ref={head} args={[undefined,undefined,600]} frustumCulled={false}><boxGeometry/><meshBasicMaterial color="#fff0be"/></instancedMesh><instancedMesh ref={tail} args={[undefined,undefined,600]} frustumCulled={false}><boxGeometry/><meshBasicMaterial/></instancedMesh></>}<mesh ref={marker} visible={false} rotation={[-Math.PI/2,0,0]} raycast={()=>null}><ringGeometry args={[2.35,2.75,24]}/><meshBasicMaterial color="#ffe6a5" toneMapped={false}/></mesh><instancedMesh ref={signals} args={[undefined,undefined,edges.length*3]} frustumCulled={false}><sphereGeometry args={[1,6,6]}/><meshBasicMaterial/></instancedMesh></>;
-}
-function CameraRig({view,reducedMotion}:{view:number;reducedMotion:boolean}){
- const controls=useRef<OrbitControlsType>(null),{camera,size}=useThree(),position=useMemo(()=>new Vector3(),[]);
- useEffect(()=>{const positions:[[number,number,number],[number,number,number],[number,number,number]]=[[290,310,315],[22,465,29],[112,70,125]],fit=Math.max(1,(view%3===2?1.1:1.25)/(size.width/size.height));camera.position.set(...positions[view%3]).multiplyScalar(fit);controls.current?.target.copy(new Vector3(view%3===2?0:22,0,view%3===2?0:28));controls.current?.update();},[view,camera,size.width,size.height]);
- useFrame((_,delta)=>{
-  const state=useCity.getState(),inspection=selectedVehicle(state),orbit=controls.current;
-  if(state.replay||!state.following||!inspection||!orbit)return;
-  const car=state.sim.cars.find(c=>c.id===inspection.id);
-  if(!car)return;
-  const pose=carPose(car);
-  position.set(pose.x,0,pose.z).sub(orbit.target).multiplyScalar(reducedMotion||!state.running?1:Math.min(1,delta*8));
-  orbit.target.add(position);camera.position.add(position);orbit.update();
- });
- return <OrbitControls ref={controls} makeDefault minDistance={45} maxDistance={1200} maxPolarAngle={Math.PI/2.12} enableDamping={!reducedMotion} dampingFactor={.08}/>;
-}
-const JunctionMarkers=memo(function JunctionMarkers(){
- const selected=useCity(s=>s.selected);
- return <>{nodes.map(n=><mesh key={n.id} name={`junction-${n.id}`} position={[n.x,.28,n.z]} rotation={[-Math.PI/2,0,0]} onClick={e=>{e.stopPropagation();useCity.setState({selected:n.id});}}>
-  <circleGeometry args={[3.4,24]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/>
-  <mesh><ringGeometry args={[selected===n.id?2.7:1.2,selected===n.id?3.1:1.5,24]}/><meshBasicMaterial color={selected===n.id?'#f5cc8a':'#507683'} transparent opacity={selected===n.id?.9:.45}/></mesh>
- </mesh>)}</>;
-});
-const RoadHitTargets=memo(function RoadHitTargets(){
- return <>{roadLanes.map(({key,start,end,dx,dz})=><mesh key={key} name={`road-${key}`} position={[(start.x+end.x)/2,.45,(start.z+end.z)/2]} rotation={[0,Math.atan2(dx,dz),0]} onClick={event=>{event.stopPropagation();useCity.setState({selectedRoad:key});}}>
-  <boxGeometry args={[3.2,.3,Math.hypot(end.x-start.x,end.z-start.z)]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/>
- </mesh>)}</>;
-});
-function RoadHighlights(){
- const selected=useCity(s=>s.selectedRoad),replayEvents=useCity(s=>s.replay?.frame.events);
- const signature=useCity(s=>s.replay?'':roadHighlights(s.sim));
- const textures=useMemo(()=>{
-  const width=64,height=128,surface=new Uint8Array(width*height*4),halo=new Uint8Array(width*height*4);
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-   const i=(y*width+x)*4,across=Math.abs((x+.5)/width*2-1),along=Math.abs((y+.5)/height*2-1);
-   surface[i]=surface[i+1]=surface[i+2]=halo[i]=halo[i+1]=halo[i+2]=255;
-   surface[i+3]=Math.round(Math.min(1,(1-across)*8)*Math.min(1,(1-along)*20)*255);
-   halo[i+3]=Math.round((1-across*across)**2*Math.min(1,(1-along)*10)*255);
+
+const SKY_VERTEX = /* glsl */ `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(position);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
-  const make=(data:Uint8Array)=>{const map=new DataTexture(data,width,height,RGBAFormat);map.needsUpdate=true;return map;};
-  return {surface:make(surface),halo:make(halo)};
- },[]);
- useEffect(()=>()=>{textures.surface.dispose();textures.halo.dispose();},[textures]);
- const events=replayEvents??Object.fromEntries(signature.split(',').filter(Boolean).map(entry=>entry.split(':')));
- return <>{roadLanes.filter(e=>e.key===selected||events[e.key]).map(({key,start,end,dx,dz})=>{
-  const kind=events[key];
-  const color=kind==='closure'?'#ff5c64':kind==='hold'?'#caadff':kind?'#f6bb63':'#3ce5ad';
-  const active=key===selected,length=Math.hypot(end.x-start.x,end.z-start.z);
-  // Tint the full lane's asphalt below the markings, with uniform emission instead of a bright light strip.
-  return <group key={key} name={`road-highlight-${key}`} position={[(start.x+end.x)/2,.225,(start.z+end.z)/2]} rotation={[0,Math.atan2(dx,dz),0]}>
-   <mesh name="road-surface-halo" position={[0,-.002,0]} rotation={[-Math.PI/2,0,0]} scale={[6.6,length,1]} renderOrder={1} raycast={()=>null}>
-    <planeGeometry/><meshBasicMaterial map={textures.halo} color={color} transparent opacity={active ? .28 : .16} blending={AdditiveBlending} depthWrite={false} toneMapped={false}/>
-   </mesh>
-   <mesh name="road-surface-glow" rotation={[-Math.PI/2,0,0]} scale={[4,length,1]} renderOrder={2} raycast={()=>null}>
-    <planeGeometry/><meshStandardMaterial map={textures.surface} color={color} emissive={color} emissiveIntensity={active ? 1.6 : .8} roughness={1} metalness={0} transparent opacity={active ? .82 : .65} depthWrite={false}/>
-   </mesh>
-  </group>;
- })}</>;
+`;
+
+const SKY_FRAGMENT = /* glsl */ `
+  uniform vec3 uSunDir;
+  uniform vec3 uZenith;
+  uniform vec3 uMid;
+  uniform vec3 uHorizon;
+  uniform vec3 uSunColor;
+  uniform float uDaylight;
+  uniform float uGolden;
+  uniform float uTime;
+
+  varying vec3 vWorldDir;
+
+  float hash31(vec3 p) {
+    p = fract(p * vec3(443.897, 441.423, 437.195));
+    p += dot(p, p.yzx + 19.19);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float h = clamp(dir.y, 0.0, 1.0);
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.25, h));
+    col = mix(col, uZenith, smoothstep(0.18, 0.78, h));
+
+    float sunDot = max(dot(dir, normalize(uSunDir)), 1e-4);
+    float horizonBand = exp(-h * 5.2) * uGolden;
+    col += uSunColor * horizonBand * (0.25 + 0.55 * pow(sunDot, 2.0));
+
+    float halo = pow(sunDot, mix(10.0, 18.0, uDaylight)) * (0.16 + 0.45 * uGolden + 0.2 * uDaylight);
+    float disc = smoothstep(0.9985, 0.9996, sunDot) * mix(0.65, 1.45, uDaylight);
+    col += uSunColor * (halo + disc);
+
+    float nightMask = smoothstep(0.42, 0.05, uDaylight) * smoothstep(0.04, 0.28, dir.y);
+    if (nightMask > 0.01) {
+      vec3 cell = floor(dir * 260.0);
+      float rnd = hash31(cell);
+      if (rnd > 0.993) {
+        vec3 center = normalize(cell + 0.5);
+        float d = length(dir - center) * 260.0;
+        float twinkle = 0.7 + 0.3 * sin(uTime * 1.8 + rnd * 120.0);
+        float star = smoothstep(0.45, 0.05, d) * twinkle * nightMask;
+        col += vec3(0.84, 0.92, 1.0) * star * 1.35;
+      }
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+function SkyDome({reducedMotion}: {reducedMotion: boolean}) {
+  const {invalidate} = useThree();
+  const palette = useMemo(
+    () => ({
+      zenithDay: new Color('#296482'),
+      zenithBlue: new Color('#1a2d4d'),
+      zenithGolden: new Color('#3f4c70'),
+      zenithNight: new Color('#050d17'),
+      midDay: new Color('#4d8da6'),
+      midBlue: new Color('#2c3f63'),
+      midGolden: new Color('#b5685a'),
+      midNight: new Color('#091524'),
+      horizonDay: new Color('#7ab3c4'),
+      horizonBlue: new Color('#3b4e6e'),
+      horizonGolden: new Color('#e59b67'),
+      horizonNight: new Color('#0c1b2c'),
+      sunDay: new Color('#fff3d9'),
+      sunGolden: new Color('#ff8f4d'),
+      sunNight: new Color('#b7d5f5'),
+      tmp: new Color(),
+    }),
+    [],
+  );
+
+  const uniforms = useMemo(
+    () => ({
+      uSunDir: {value: new Vector3(-0.3, 0.75, 0.55)},
+      uZenith: {value: new Color('#296482')},
+      uMid: {value: new Color('#4d8da6')},
+      uHorizon: {value: new Color('#7ab3c4')},
+      uSunColor: {value: new Color('#fff3d9')},
+      uDaylight: {value: 0.7},
+      uGolden: {value: 0},
+      uTime: {value: 0},
+    }),
+    [],
+  );
+
+  useFrame((_, delta) => {
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const atm = dayAtmosphere(day.hour);
+    const dir = sunDirection(day.hour);
+    uniforms.uSunDir.value.set(dir[0], dir[1], dir[2]);
+    if (!reducedMotion && state.running) {
+      uniforms.uTime.value += Math.min(delta, 0.05);
+    }
+    const alpha = reducedMotion ? 1 : 1 - Math.exp(-6 * delta);
+    uniforms.uDaylight.value += (day.daylight - uniforms.uDaylight.value) * alpha;
+    uniforms.uGolden.value += (atm.golden - uniforms.uGolden.value) * alpha;
+
+    palette.tmp
+      .copy(palette.zenithNight)
+      .lerp(palette.zenithBlue, atm.blueHour * 0.75)
+      .lerp(palette.zenithDay, day.daylight)
+      .lerp(palette.zenithGolden, atm.golden * 0.6);
+    uniforms.uZenith.value.lerp(palette.tmp, alpha);
+
+    palette.tmp
+      .copy(palette.midNight)
+      .lerp(palette.midBlue, atm.blueHour * 0.75)
+      .lerp(palette.midDay, day.daylight)
+      .lerp(palette.midGolden, atm.golden * 0.65);
+    uniforms.uMid.value.lerp(palette.tmp, alpha);
+
+    palette.tmp
+      .copy(palette.horizonNight)
+      .lerp(palette.horizonBlue, atm.blueHour * 0.75)
+      .lerp(palette.horizonDay, day.daylight)
+      .lerp(palette.horizonGolden, atm.golden * 0.82);
+    uniforms.uHorizon.value.lerp(palette.tmp, alpha);
+
+    palette.tmp
+      .copy(palette.sunNight)
+      .lerp(palette.sunDay, day.daylight)
+      .lerp(palette.sunGolden, atm.golden * 0.88);
+    uniforms.uSunColor.value.lerp(palette.tmp, alpha);
+
+    if (!reducedMotion && state.running) invalidate();
+  });
+
+  return (
+    <mesh name="sky-dome" frustumCulled={false}>
+      <sphereGeometry args={[1450, 32, 24]} />
+      <shaderMaterial
+        vertexShader={SKY_VERTEX}
+        fragmentShader={SKY_FRAGMENT}
+        uniforms={uniforms}
+        side={BackSide}
+        depthWrite={false}
+        fog={false}
+      />
+    </mesh>
+  );
 }
-function NavigationRoute(){
- const live=useCity(s=>!s.replay),route=useCity(s=>s.route),points=useMemo(()=>routePolyline(route),[route]);
- if(!live||points.length<2)return null;
- return <><Line name="navigation-route" points={points} color="#a8ff6a" lineWidth={4} raycast={()=>null}/>
-  {[points[0],points[points.length-1]].map((p,i)=><mesh name={i?'route-end':'route-start'} key={i} position={[p[0],p[1],p[2]]} rotation={[-Math.PI/2,0,0]} raycast={()=>null}>
-   <ringGeometry args={[1.2,1.65,32]}/><meshBasicMaterial color={i?'#f5cc8a':'#a8ff6a'} toneMapped={false}/>
-  </mesh>)}
- </>;
+
+function Shape({kind}: {kind: Kind}) {
+  const geometry = useMemo(() => {
+    if (kind === 'stone') return new RoundedBoxGeometry(1, 1, 1, 2, 0.035);
+    if (kind === 'canopy')
+      return new CylinderGeometry(1, 1, 1, 28, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+    if (kind === 'arch') return new TorusGeometry(1, 0.018, 4, 32, Math.PI);
+    if (['cylinder', 'glassCylinder', 'water', 'asphaltDisc'].includes(kind))
+      return new CylinderGeometry(1, 1, 1, 32);
+    if (kind === 'cone') return new ConeGeometry(1, 1, 12);
+    if (kind === 'sphere' || kind === 'foliageWarm') return new IcosahedronGeometry(1, 2);
+    if (kind === 'beacon') return new IcosahedronGeometry(1, 1);
+    return new BoxGeometry();
+  }, [kind]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <primitive object={geometry} attach="geometry" />;
 }
-function CityClock(){
- const replay=useCity(s=>s.replay?.frame.time);
- const mode=useCity(s=>s.daylightMode),time=useCity(s=>dayState(s.dayElapsed,s.daylightMode).time),lampsOn=useCity(s=>dayState(s.dayElapsed,s.daylightMode).lampsOn);
- if(replay!==undefined)return <span className="city-clock">回放时间 <b>{replay} 秒</b></span>;
- return <span className="city-clock" title="运行 5 分钟为一天；06:00 熄灯，18:00 开灯"><span>{mode==='auto'?'城市时间':'预览时间'}</span><b data-testid="city-clock">{time}</b><small>{lampsOn?'路灯开':'路灯关'}</small></span>;
-}
-const City=memo(function City({lowQuality,reducedMotion}:{lowQuality:boolean;reducedMotion:boolean}){
- const mode=useCity(s=>s.daylightMode),[view,setView]=useState(0);
- return <>
-  <div className="city-toolbar">
-   <CityClock/>
-   <button onClick={()=>setView(v=>v+3)}>复位视角</button>
-   <button onClick={()=>setView(v=>Math.floor(v/3)*3+(v%3===1?0:1))}>{view%3===1?'城市透视':'俯视路网'}</button>
-   <button onClick={()=>setView(v=>Math.floor(v/3)*3+2)}>街区近景</button>
-   <select aria-label="昼夜模式" value={mode} onChange={e=>useCity.getState().setDaylightMode(e.target.value as DaylightMode)}><option value="auto">自动昼夜</option><option value="day">日景预览</option><option value="night">夜景预览</option></select>
-  </div>
-  <Canvas key={String(lowQuality)} frameloop="demand" shadows={!lowQuality} camera={{position:[290,310,315],fov:45,near:.5,far:1700}} dpr={lowQuality?1:[1,1.5]} gl={{antialias:!lowQuality,toneMapping:ACESFilmicToneMapping}} onCreated={({gl})=>{gl.shadowMap.type=PCFSoftShadowMap;gl.toneMappingExposure=.9;}}>
-   <color attach="background" args={['#20353f']}/><fog attach="fog" args={['#20353f',650,1300]}/>
-   <Lighting lowQuality={lowQuality} reducedMotion={reducedMotion}/><Ocean reducedMotion={reducedMotion}/><Town/><Traffic lowQuality={lowQuality} reducedMotion={reducedMotion}/>
-   <JunctionMarkers/><RoadHitTargets/><RoadHighlights/><NavigationRoute/><CameraRig view={view} reducedMotion={reducedMotion}/>
-  </Canvas>
- </>;
+
+type TextureBundle = {
+  facadeMap: Texture;
+  facadeRough: Texture;
+  stoneMap: Texture;
+  asphaltMap: Texture;
+};
+
+const StaticBatch = memo(function StaticBatch({
+  kind,
+  parts,
+  textures,
+  reducedMotion,
+}: {
+  kind: Kind;
+  parts: Part[];
+  textures: TextureBundle;
+  reducedMotion: boolean;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  const dummy = useMemo(() => new Object3D(), []);
+  const yaw = useMemo(() => new Quaternion(), []);
+  const axis = useMemo(() => new Vector3(0, 1, 0), []);
+  const lightMaterial = useRef<MeshBasicMaterial>(null);
+  const palette = useMemo(
+    () => ({
+      warmDay: new Color('#6d7a7b'),
+      warmNight: new Color('#ffdf9e'),
+      coolDay: new Color('#778c98'),
+      coolNight: new Color('#ccecff'),
+      offLamp: new Color('#4d5f66'),
+      onLamp: new Color('#ffe2a8'),
+      beaconOff: new Color('#5c2b33'),
+      beaconOn: new Color('#ff4a5e'),
+      target: new Color(),
+    }),
+    [],
+  );
+
+  useFrame(({clock}, delta) => {
+    if (!lightMaterial.current) return;
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const atm = dayAtmosphere(day.hour);
+    const night = state.daylightMode === 'night' ? 1 : state.daylightMode === 'day' ? 0 : atm.nightLights;
+    const alpha = reducedMotion ? 1 : 1 - Math.exp(-8 * delta);
+
+    if (kind === 'lamp') {
+      const target = palette.target
+        .copy(palette.offLamp)
+        .lerp(palette.onLamp, night)
+        .multiplyScalar(1 + 1.15 * night);
+      lightMaterial.current.color.lerp(target, alpha);
+    } else if (kind === 'glow') {
+      const target = palette.target
+        .copy(palette.warmDay)
+        .lerp(palette.warmNight, night)
+        .multiplyScalar(1 + 0.45 * night);
+      lightMaterial.current.color.lerp(target, alpha);
+    } else if (kind === 'glowCool') {
+      const target = palette.target
+        .copy(palette.coolDay)
+        .lerp(palette.coolNight, night)
+        .multiplyScalar(1 + 0.38 * night);
+      lightMaterial.current.color.lerp(target, alpha);
+    } else if (kind === 'beacon') {
+      const pulse = reducedMotion ? 1 : 0.55 + 0.45 * Math.sin(clock.elapsedTime * 2.6);
+      lightMaterial.current.color
+        .copy(palette.beaconOff)
+        .lerp(palette.beaconOn, (0.25 + 0.75 * night) * pulse)
+        .multiplyScalar(1 + night * (1.8 * pulse));
+    }
+  });
+
+  useLayoutEffect(() => {
+    const mesh = ref.current!;
+    parts.forEach((p, i) => {
+      dummy.position.set(...p.p);
+      dummy.scale.set(...p.s);
+      dummy.rotation.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0);
+      dummy.quaternion.premultiply(yaw.setFromAxisAngle(axis, p.yaw ?? 0));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      mesh.setColorAt(i, new Color(p.color));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [parts, dummy, yaw, axis]);
+
+  const glazing = ['glass', 'glassCylinder', 'canopy'].includes(kind);
+  const emissiveKind = ['glow', 'glowCool', 'lamp', 'beacon'].includes(kind);
+  const isAsphalt = kind === 'asphalt' || kind === 'asphaltDisc';
+
+  return (
+    <instancedMesh
+      name={`city-${kind}`}
+      ref={ref}
+      args={[undefined, undefined, parts.length]}
+      castShadow={!emissiveKind && kind !== 'water' && !isAsphalt}
+      receiveShadow={!emissiveKind}
+    >
+      <Shape kind={kind} />
+      {emissiveKind ? (
+        <meshBasicMaterial
+          ref={lightMaterial}
+          color={kind === 'lamp' ? '#4d5f66' : kind === 'beacon' ? '#ff4a5e' : '#778c98'}
+          toneMapped={false}
+        />
+      ) : glazing ? (
+        <meshPhysicalMaterial
+          map={kind === 'canopy' ? undefined : textures.facadeMap}
+          roughnessMap={kind === 'canopy' ? undefined : textures.facadeRough}
+          roughness={0.22}
+          metalness={0.48}
+          clearcoat={0.78}
+          clearcoatRoughness={0.14}
+          envMapIntensity={1.25}
+          side={kind === 'canopy' ? DoubleSide : undefined}
+        />
+      ) : kind === 'water' ? (
+        <meshPhysicalMaterial roughness={0.1} metalness={0.28} clearcoat={1} clearcoatRoughness={0.08} />
+      ) : isAsphalt ? (
+        <meshStandardMaterial map={textures.asphaltMap} roughness={0.86} metalness={0.08} />
+      ) : kind === 'stone' ? (
+        <meshStandardMaterial map={textures.stoneMap} roughness={0.78} metalness={0.05} />
+      ) : (
+        <meshStandardMaterial roughness={0.86} metalness={0.04} />
+      )}
+    </instancedMesh>
+  );
 });
+
+const SurfaceBatch = memo(function SurfaceBatch({kind}: {kind: (typeof citySurfaces)[number]['kind']}) {
+  const geometry = useMemo(() => {
+    const pieces = citySurfaces
+      .filter(s => s.kind === kind)
+      .map(s => {
+        const shape = new ThreeShape(s.points.map(p => new Vector2(p.x, -p.z)));
+        const g = new ExtrudeGeometry(shape, {depth: s.depth, bevelEnabled: false, steps: 1});
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, s.top - s.depth, 0);
+        const color = new Color(s.color);
+        const count = g.getAttribute('position').count;
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          colors[i * 3] = color.r;
+          colors[i * 3 + 1] = color.g;
+          colors[i * 3 + 2] = color.b;
+        }
+        g.setAttribute('color', new Float32BufferAttribute(colors, 3));
+        return g;
+      });
+    const merged = mergeGeometries(pieces)!;
+    pieces.forEach(g => g.dispose());
+    return merged;
+  }, [kind]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} receiveShadow castShadow={kind === 'terrain'}>
+      <meshStandardMaterial vertexColors roughness={kind === 'grass' ? 0.94 : 0.88} metalness={0.03} />
+    </mesh>
+  );
+});
+
+const Town = memo(function Town({reducedMotion}: {reducedMotion: boolean}) {
+  const gl = useThree(s => s.gl);
+  const textures = useMemo(() => {
+    const aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
+    const facade = createFacadeTextures(aniso);
+    return {
+      facadeMap: facade.map,
+      facadeRough: facade.roughnessMap,
+      stoneMap: createStoneTexture(aniso),
+      asphaltMap: createAsphaltTexture(aniso),
+    };
+  }, [gl]);
+  useEffect(
+    () => () => {
+      textures.facadeMap.dispose();
+      textures.facadeRough.dispose();
+      textures.stoneMap.dispose();
+      textures.asphaltMap.dispose();
+    },
+    [textures],
+  );
+
+  return (
+    <>
+      {(['terrain', 'paving', 'grass'] as const).map(k => (
+        <SurfaceBatch key={k} kind={k} />
+      ))}
+      {(Object.keys(districtModels) as Kind[])
+        .filter(k => districtModels[k].length)
+        .map(k => (
+          <StaticBatch
+            key={k}
+            kind={k}
+            parts={districtModels[k]}
+            textures={textures}
+            reducedMotion={reducedMotion}
+          />
+        ))}
+      <StreetLightPools />
+    </>
+  );
+});
+
+function StreetLightPools() {
+  const ref = useRef<InstancedMesh>(null);
+  const material = useRef<MeshBasicMaterial>(null);
+  const texture = useMemo(() => {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const r = Math.hypot(((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1);
+        data[i] = data[i + 1] = data[i + 2] = 255;
+        data[i + 3] = Math.round(Math.max(0, 1 - r) ** 2.2 * 255);
+      }
+    const t = new DataTexture(data, size, size, RGBAFormat);
+    t.needsUpdate = true;
+    return t;
+  }, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useLayoutEffect(() => {
+    const dummy = new Object3D();
+    districtModels.lamp.forEach((p, i) => {
+      dummy.position.set(p.p[0], 0.44, p.p[2]);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.scale.set(8.2, 8.2, 1);
+      dummy.updateMatrix();
+      ref.current!.setMatrixAt(i, dummy.matrix);
+    });
+    ref.current!.instanceMatrix.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, []);
+  useFrame(() => {
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const night =
+      state.daylightMode === 'night'
+        ? 1
+        : state.daylightMode === 'day'
+          ? 0
+          : dayAtmosphere(day.hour).nightLights;
+    ref.current!.visible = night > 0.02;
+    material.current!.opacity = night * 0.36;
+  });
+  return (
+    <instancedMesh name="streetlight-pools" ref={ref} args={[undefined, undefined, districtModels.lamp.length]} visible={false}>
+      <planeGeometry />
+      <meshBasicMaterial
+        ref={material}
+        map={texture}
+        color="#ffd28c"
+        transparent
+        opacity={0}
+        blending={AdditiveBlending}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </instancedMesh>
+  );
+}
+
+function buildSkyEnv(generator: PMREMGenerator, zenithHex: string, horizonHex: string) {
+  const envScene = new Scene();
+  const mat = new ShaderMaterial({
+    uniforms: {
+      uTop: {value: new Color(zenithHex)},
+      uBot: {value: new Color(horizonHex)},
+    },
+    vertexShader: `varying vec3 vP; void main(){vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uBot; varying vec3 vP; void main(){gl_FragColor=vec4(mix(uBot,uTop,smoothstep(-0.1,0.75,vP.y)),1.0);}`,
+    side: BackSide,
+  });
+  const geo = new SphereGeometry(10, 16, 12);
+  const mesh = new Mesh(geo, mat);
+  envScene.add(mesh);
+  const target = generator.fromScene(envScene, 0.04);
+  geo.dispose();
+  mat.dispose();
+  return target;
+}
+
+const Lighting = memo(function Lighting({
+  lowQuality,
+  reducedMotion,
+}: {
+  lowQuality: boolean;
+  reducedMotion: boolean;
+}) {
+  const {gl, scene, invalidate} = useThree();
+  const mode = useCity(s => s.daylightMode);
+  const dayElapsed = useCity(s => s.dayElapsed);
+  const hemisphere = useRef<HemisphereLight>(null);
+  const sun = useRef<DirectionalLight>(null);
+  const fill = useRef<DirectionalLight>(null);
+  const lastShadowSunPos = useRef(new Vector3(9999, 9999, 9999));
+
+  const palette = useMemo(
+    () => ({
+      night: new Color('#0c1b2c'),
+      day: new Color('#7ab3c4'),
+      dusk: new Color('#e59b67'),
+      hemiSkyDay: new Color('#cfeaf2'),
+      hemiSkyDusk: new Color('#ffb996'),
+      hemiSkyNight: new Color('#294b6b'),
+      hemiGroundDay: new Color('#586b66'),
+      hemiGroundNight: new Color('#131e2b'),
+      moon: new Color('#9cc2e6'),
+      sun: new Color('#fff3dc'),
+      warm: new Color('#ff924f'),
+      target: new Color(),
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    const previous = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    invalidate();
+    return () => {
+      gl.shadowMap.autoUpdate = previous;
+      gl.shadowMap.needsUpdate = true;
+    };
+  }, [gl, invalidate, mode]);
+
+  const envMap = useMemo(() => {
+    if (lowQuality) return null;
+    const generator = new PMREMGenerator(gl);
+    const target = buildSkyEnv(generator, '#3d7c9e', '#b5d6e0');
+    generator.dispose();
+    return target;
+  }, [gl, lowQuality]);
+
+  useEffect(() => {
+    if (!envMap) return;
+    const previous = scene.environment;
+    const previousIntensity = scene.environmentIntensity;
+    scene.environment = envMap.texture;
+    scene.environmentIntensity = 0.55;
+    invalidate();
+    return () => {
+      scene.environment = previous;
+      scene.environmentIntensity = previousIntensity;
+      envMap.dispose();
+    };
+  }, [envMap, scene, invalidate]);
+
+  useEffect(() => invalidate(), [mode, dayElapsed, reducedMotion, invalidate]);
+
+  useFrame((_, delta) => {
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const atm = dayAtmosphere(day.hour);
+    const alpha = reducedMotion ? 1 : 1 - Math.exp(-7 * delta);
+    let pending = false;
+
+    const scalar = (value: number, target: number) => {
+      if (Math.abs(value - target) > 0.001) pending = true;
+      return value + (target - value) * alpha;
+    };
+    const color = (value: Color, target: Color) => {
+      if (Math.max(Math.abs(value.r - target.r), Math.abs(value.g - target.g), Math.abs(value.b - target.b)) > 0.001)
+        pending = true;
+      value.lerp(target, alpha);
+    };
+
+    const sky = palette.target
+      .copy(palette.night)
+      .lerp(palette.day, day.daylight)
+      .lerp(palette.dusk, atm.golden * 0.72);
+    if (scene.background instanceof Color) {
+      color(scene.background, sky);
+      scene.fog?.color.copy(scene.background);
+    }
+
+    if (envMap) {
+      scene.environmentIntensity = scalar(scene.environmentIntensity, 0.22 + 0.58 * day.daylight + 0.14 * atm.golden);
+    }
+
+    const dir = sunDirection(day.hour);
+    const sunPos = sun.current!.position;
+    const targetSunX = dir[0] * 260;
+    const targetSunY = dir[1] * 260;
+    const targetSunZ = dir[2] * 260;
+    sunPos.x += (targetSunX - sunPos.x) * alpha;
+    sunPos.y += (targetSunY - sunPos.y) * alpha;
+    sunPos.z += (targetSunZ - sunPos.z) * alpha;
+    if (sunPos.distanceTo(lastShadowSunPos.current) > 2.0) {
+      lastShadowSunPos.current.copy(sunPos);
+      gl.shadowMap.needsUpdate = true;
+    }
+
+    color(
+      hemisphere.current!.color,
+      palette.target.copy(palette.hemiSkyNight).lerp(palette.hemiSkyDay, day.daylight).lerp(palette.hemiSkyDusk, atm.golden * 0.55),
+    );
+    color(
+      hemisphere.current!.groundColor,
+      palette.target.copy(palette.hemiGroundNight).lerp(palette.hemiGroundDay, day.daylight),
+    );
+    hemisphere.current!.intensity = scalar(hemisphere.current!.intensity, 0.28 + 0.65 * day.daylight + 0.1 * atm.golden);
+    sun.current!.intensity = scalar(sun.current!.intensity, 0.34 + 2.32 * atm.sunDirect + 0.45 * atm.golden);
+    color(
+      sun.current!.color,
+      palette.target.copy(palette.moon).lerp(palette.sun, day.daylight).lerp(palette.warm, atm.golden * 0.88),
+    );
+    fill.current!.intensity = scalar(fill.current!.intensity, 0.32 + 0.28 * day.daylight + 0.12 * atm.golden);
+
+    if (!reducedMotion && ((state.running && !state.replay) || state.timelapse || pending)) invalidate();
+  });
+
+  return (
+    <>
+      <hemisphereLight name="ambient-sky" ref={hemisphere} args={['#cfeaf2', '#586b66', 0.85]} />
+      <directionalLight
+        name="sun-light"
+        ref={sun}
+        castShadow
+        position={[-145, 245, 128]}
+        intensity={2.4}
+        color="#fff3dc"
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-240}
+        shadow-camera-right={240}
+        shadow-camera-top={240}
+        shadow-camera-bottom={-240}
+        shadow-camera-near={10}
+        shadow-camera-far={680}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.09}
+      />
+      <directionalLight ref={fill} position={[80, 75, -110]} intensity={0.5} color="#9bcde3" />
+    </>
+  );
+});
+
+function PostProcessing({lowQuality}: {lowQuality: boolean}) {
+  const {gl, scene, camera, size, invalidate} = useThree();
+  const bundle = useMemo(() => {
+    if (lowQuality) return null;
+    const pr = gl.getPixelRatio();
+    const target = new WebGLRenderTarget(
+      Math.max(1, Math.floor(size.width * pr)),
+      Math.max(1, Math.floor(size.height * pr)),
+      {type: HalfFloatType, samples: gl.capabilities.isWebGL2 ? 4 : 0},
+    );
+    const composer = new EffectComposer(gl, target);
+    const renderPass = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(new Vector2(size.width, size.height), 0.12, 0.4, 0.98);
+    const smaaPass = new SMAAPass();
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(smaaPass);
+    composer.addPass(outputPass);
+    return {composer, bloomPass, target};
+  }, [gl, scene, camera, lowQuality]);
+
+  useEffect(() => {
+    if (!bundle) return;
+    bundle.composer.setPixelRatio(gl.getPixelRatio());
+    bundle.composer.setSize(size.width, size.height);
+    bundle.bloomPass.resolution.set(size.width, size.height);
+    invalidate();
+  }, [bundle, gl, size.width, size.height, invalidate]);
+
+  useEffect(
+    () => () => {
+      bundle?.composer.dispose();
+      bundle?.target.dispose();
+    },
+    [bundle],
+  );
+
+  useFrame((_, delta) => {
+    if (!bundle) return;
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const atm = dayAtmosphere(day.hour);
+    const night = state.daylightMode === 'night' ? 1 : state.daylightMode === 'day' ? 0 : atm.nightLights;
+    bundle.bloomPass.threshold = 1.02 - 0.24 * night;
+    bundle.bloomPass.strength = 0.08 + 0.36 * night + 0.08 * atm.golden;
+    bundle.composer.render(delta);
+  }, 1);
+
+  return null;
+}
+
+function vehicleClassFor(id: number): VehicleClass {
+  const mod = id % 10;
+  if (mod === 9) return 'bus';
+  if (mod >= 7) return 'van';
+  if (mod >= 5) return 'suv';
+  return 'sedan';
+}
+
+type VisualCarState = {
+  x: number;
+  z: number;
+  angle: number;
+  speed: number;
+  pitch: number;
+  spawnT: number;
+  cls: VehicleClass;
+  colorIdx: number;
+};
+
+type ExitingCarState = VisualCarState & {life: number};
+
+const VEHICLE_COLORS = [
+  '#eef3f7',
+  '#7fb7d4',
+  '#66c7b4',
+  '#d8c3a5',
+  '#9fb1c4',
+  '#e08e79',
+  '#3f7f9c',
+  '#8fd6c5',
+];
+
+function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotion: boolean}) {
+  const invalidate = useThree(s => s.invalidate);
+  useEffect(
+    () =>
+      useCity.subscribe((state, last) => {
+        if (
+          state.sim !== last.sim ||
+          state.revision !== last.revision ||
+          state.running !== last.running ||
+          state.inspection !== last.inspection ||
+          state.following !== last.following ||
+          state.replay !== last.replay ||
+          state.heatmap3D !== last.heatmap3D
+        )
+          invalidate();
+      }),
+    [invalidate],
+  );
+
+  const vehicleSet = useMemo(() => createVehicleGeometrySet(), []);
+  useEffect(() => () => vehicleSet.dispose(), [vehicleSet]);
+
+  const bodyRefs = useRef<Record<VehicleClass, InstancedMesh | null>>({
+    sedan: null,
+    suv: null,
+    van: null,
+    bus: null,
+  });
+  const cabinRefs = useRef<Record<VehicleClass, InstancedMesh | null>>({
+    sedan: null,
+    suv: null,
+    van: null,
+    bus: null,
+  });
+  const accentRefs = useRef<Record<VehicleClass, InstancedMesh | null>>({
+    sedan: null,
+    suv: null,
+    van: null,
+    bus: null,
+  });
+  const wheelTires = useRef<InstancedMesh>(null);
+  const wheelRims = useRef<InstancedMesh>(null);
+  const head = useRef<InstancedMesh>(null);
+  const tail = useRef<InstancedMesh>(null);
+  const headCones = useRef<InstancedMesh>(null);
+  const headConesMat = useRef<MeshBasicMaterial>(null);
+  const signals = useRef<InstancedMesh>(null);
+  const stopBars = useRef<InstancedMesh>(null);
+
+  const classIds = useRef<Record<VehicleClass, number[]>>({
+    sedan: [],
+    suv: [],
+    van: [],
+    bus: [],
+  });
+  const trafficBounds = useMemo(() => new Sphere(new Vector3(), 250), []);
+  const headlightTex = useMemo(() => createHeadlightBeamTexture(), []);
+  const coneGeo = useMemo(() => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
+  useEffect(
+    () => () => {
+      headlightTex.dispose();
+      coneGeo.dispose();
+    },
+    [headlightTex, coneGeo],
+  );
+
+  const colors = useMemo(() => VEHICLE_COLORS.map(c => new Color(c)), []);
+  const busColor = useMemo(() => new Color('#58b4ff'), []);
+  const cabinTint = useMemo(() => new Color('#1d394a'), []);
+  const roofTint = useMemo(() => new Color('#cad9e0'), []);
+  const busGlowTint = useMemo(() => new Color(1.4, 1.25, 0.9), []);
+  const signalColors = useMemo(
+    () => ({
+      redOn: new Color(1.9, 0.42, 0.48),
+      amberOn: new Color(1.95, 1.35, 0.35),
+      greenOn: new Color(0.35, 1.85, 1.15),
+      off: new Color('#1c2d36'),
+      stopRed: new Color('#fb7185'),
+      stopAmber: new Color('#f59e0b'),
+      stopGreen: new Color('#34d399'),
+    }),
+    [],
+  );
+  const headNightColor = useMemo(() => new Color(1.85, 1.72, 1.38), []);
+  const headDayColor = useMemo(() => new Color('#eef4f7'), []);
+  const tailBrakeColor = useMemo(() => new Color(2.4, 0.32, 0.42), []);
+  const tailIdleColor = useMemo(() => new Color('#8c2f3b'), []);
+
+  const dummy = useMemo(() => new Object3D(), []);
+  const visualCars = useRef(new Map<number, VisualCarState>());
+  const exitingCars = useRef(new Map<number, ExitingCarState>());
+  const lastSimRef = useRef<unknown>(null);
+
+  useFrame((_, delta) => {
+    const state = useCity.getState();
+    const sim = state.sim;
+    if (lastSimRef.current !== sim) {
+      lastSimRef.current = sim;
+      visualCars.current.clear();
+      exitingCars.current.clear();
+    }
+
+    const replay = state.replay?.frame;
+    const vehicles = replay?.vehicles ?? sim.cars;
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const nightStrength =
+      state.daylightMode === 'night'
+        ? 1
+        : state.daylightMode === 'day'
+          ? 0
+          : dayAtmosphere(day.hour).nightLights;
+    const active = new Set<number>();
+
+    if (state.running && !reducedMotion && !replay) invalidate();
+
+    const dt = Math.min(delta, 0.05);
+    let anyAnimatingLifecycle = false;
+
+    vehicles.forEach(c => {
+      active.add(c.id);
+      const target = 'x' in c ? c : carPose(c);
+      let v = visualCars.current.get(c.id);
+      if (!v || Math.hypot(v.x - target.x, v.z - target.z) > 10) {
+        const freshSpawn = !replay && !reducedMotion && state.sim.time > 0.25 ? 0 : 1;
+        v = {
+          x: target.x,
+          z: target.z,
+          angle: target.angle,
+          speed: c.speed,
+          pitch: 0,
+          spawnT: freshSpawn,
+          cls: vehicleClassFor(c.id),
+          colorIdx: c.id % colors.length,
+        };
+        visualCars.current.set(c.id, v);
+      } else {
+        const factor = state.running && !reducedMotion && !replay ? Math.min(1, dt * 18) : 1;
+        v.x += (target.x - v.x) * factor;
+        v.z += (target.z - v.z) * factor;
+        v.angle += Math.atan2(Math.sin(target.angle - v.angle), Math.cos(target.angle - v.angle)) * factor;
+        const accel = (c.speed - v.speed) / Math.max(dt, 0.016);
+        const targetPitch = reducedMotion ? 0 : Math.max(-0.04, Math.min(0.04, -accel * 0.0038));
+        v.pitch += (targetPitch - v.pitch) * Math.min(1, dt * 10);
+        v.speed = c.speed;
+        if (v.spawnT < 1) {
+          v.spawnT = reducedMotion ? 1 : Math.min(1, v.spawnT + dt / 0.45);
+          anyAnimatingLifecycle = true;
+        }
+      }
+    });
+
+    for (const [id, v] of visualCars.current.entries()) {
+      if (!active.has(id)) {
+        if (!replay && !reducedMotion) {
+          exitingCars.current.set(id, {...v, life: 1});
+          anyAnimatingLifecycle = true;
+        }
+        visualCars.current.delete(id);
+      }
+    }
+
+    for (const [id, ex] of exitingCars.current.entries()) {
+      ex.life -= dt / 0.38;
+      if (ex.life <= 0) {
+        exitingCars.current.delete(id);
+      } else {
+        const coast = Math.max(1.8, ex.speed) * dt * 0.5;
+        ex.x += Math.sin(ex.angle) * coast;
+        ex.z += Math.cos(ex.angle) * coast;
+        anyAnimatingLifecycle = true;
+      }
+    }
+
+    if (anyAnimatingLifecycle) invalidate();
+
+    const place = (
+      mesh: InstancedMesh,
+      i: number,
+      x: number,
+      y: number,
+      z: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      angle: number,
+      pitch = 0,
+      roll = 0,
+    ) => {
+      dummy.position.set(x, y, z);
+      dummy.scale.set(sx, sy, sz);
+      dummy.rotation.set(pitch, angle, roll);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    };
+
+    const classCount: Record<VehicleClass, number> = {sedan: 0, suv: 0, van: 0, bus: 0};
+    let sharedCount = 0;
+    let coneCount = 0;
+    const maxPerClass = 260;
+    const maxShared = 360;
+
+    const emitCar = (id: number, v: VisualCarState, s: number, isExiting: boolean) => {
+      const ci = classCount[v.cls];
+      if (ci >= maxPerClass || sharedCount >= maxShared) return;
+
+      const siIdx = sharedCount++;
+      classCount[v.cls] = ci + 1;
+      classIds.current[v.cls][ci] = isExiting ? -1 : id;
+
+      const spec = vehicleSet.classes[v.cls];
+      const {x, z, angle, pitch, cls} = v;
+      const co = Math.cos(angle);
+      const si = Math.sin(angle);
+      const roadY = 0.24;
+
+      const bodyMesh = bodyRefs.current[cls]!;
+      place(bodyMesh, ci, x, roadY, z, s, s, s, angle, pitch);
+      bodyMesh.setColorAt(ci, cls === 'bus' ? busColor : colors[v.colorIdx]);
+
+      if (lowQuality) return;
+
+      const cabinMesh = cabinRefs.current[cls];
+      if (cabinMesh) {
+        place(cabinMesh, ci, x, roadY, z, s, s, s, angle, pitch);
+        cabinMesh.setColorAt(ci, cls === 'bus' && nightStrength > 0.35 ? busGlowTint : cabinTint);
+      }
+
+      const accentMesh = accentRefs.current[cls];
+      if (accentMesh && spec.accentGeo) {
+        place(accentMesh, ci, x, roadY, z, s, s, s, angle, pitch);
+        accentMesh.setColorAt(ci, cls === 'sedan' ? colors[v.colorIdx] : roofTint);
+      }
+
+      const wScale = (spec.wheelR / 0.33) * s;
+      const wheelY = roadY + spec.wheelR * s;
+      for (let w = 0; w < 4; w++) {
+        const lx = (w % 2 ? spec.wheelX : -spec.wheelX) * s;
+        const lz = (w > 1 ? spec.wheelZ : -spec.wheelZ) * s;
+        const wx = x + lx * co + lz * si;
+        const wz = z - lx * si + lz * co;
+        place(wheelTires.current!, siIdx * 4 + w, wx, wheelY, wz, wScale, wScale, wScale, angle, 0, 0);
+        place(wheelRims.current!, siIdx * 4 + w, wx, wheelY, wz, wScale, wScale, wScale, angle, 0, 0);
+      }
+
+      const frontZ = spec.length * 0.485 * s;
+      const rearZ = -spec.length * 0.485 * s;
+      const lightY = roadY + spec.lightY * s;
+      const spread = spec.headSpread * s;
+      const braking = v.speed < 1.2 || v.pitch > 0.012;
+
+      for (let k = 0; k < 2; k++) {
+        const lx = k ? spread : -spread;
+        place(head.current!, siIdx * 2 + k, x + lx * co + frontZ * si, lightY, z - lx * si + frontZ * co, 0.32 * s, 0.14 * s, 0.1 * s, angle, pitch);
+        head.current!.setColorAt(siIdx * 2 + k, nightStrength > 0.2 ? headNightColor : headDayColor);
+
+        place(tail.current!, siIdx * 2 + k, x + lx * co + rearZ * si, lightY, z - lx * si + rearZ * co, 0.36 * s, 0.14 * s, 0.1 * s, angle, pitch);
+        tail.current!.setColorAt(siIdx * 2 + k, braking ? tailBrakeColor : tailIdleColor);
+      }
+
+      if (nightStrength > 0.08 && !isExiting && coneCount < maxShared) {
+        const coneLen = 5.4 * s;
+        const coneDist = frontZ + coneLen * 0.48;
+        place(headCones.current!, coneCount++, x + si * coneDist, 0.265, z + co * coneDist, 2.65 * s, 1, coneLen, angle, 0, 0);
+      }
+    };
+
+    vehicles.forEach(c => {
+      const v = visualCars.current.get(c.id);
+      if (!v) return;
+      const s = 0.14 + 0.86 * easeOutCubic(v.spawnT);
+      emitCar(c.id, v, s, false);
+    });
+
+    exitingCars.current.forEach((ex, id) => {
+      const s = Math.max(0.04, easeOutCubic(ex.life));
+      emitCar(id, ex, s, true);
+    });
+
+    for (const cls of VEHICLE_CLASSES) {
+      const n = classCount[cls];
+      classIds.current[cls].length = n;
+      for (const map of [bodyRefs.current, cabinRefs.current, accentRefs.current]) {
+        const m = map[cls];
+        if (!m) continue;
+        m.count = n;
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    }
+
+    for (const [ref, mult] of [
+      [wheelTires, 4],
+      [wheelRims, 4],
+      [head, 2],
+      [tail, 2],
+    ] as const) {
+      const mesh = ref.current;
+      if (!mesh) continue;
+      mesh.count = sharedCount * mult;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
+    if (headCones.current && headConesMat.current) {
+      headCones.current.count = coneCount;
+      headCones.current.instanceMatrix.needsUpdate = true;
+      headConesMat.current.opacity = nightStrength * 0.36;
+    }
+
+    edges.forEach((e, i) => {
+      const s = replay?.signals[e.to] ?? sim.signals[e.to];
+      const axisIdx = Math.abs(e.dx) >= Math.abs(e.dz) ? 0 : 1;
+      const activeLight = s.clearance || s.axis !== axisIdx ? 0 : s.yellow ? 1 : 2;
+      const hp = signalHeadPosition(e);
+      for (let j = 0; j < 3; j++) {
+        const lat = (j - 1) * 0.42;
+        place(signals.current!, i * 3 + j, hp.x - e.dz * lat, hp.y, hp.z + e.dx * lat, 0.21, 0.21, 0.21, 0);
+        const c =
+          j === activeLight
+            ? j === 0
+              ? signalColors.redOn
+              : j === 1
+                ? signalColors.amberOn
+                : signalColors.greenOn
+            : signalColors.off;
+        signals.current!.setColorAt(i * 3 + j, c);
+      }
+
+      const sp = lanePoint(e.from, e.to, stopProgress(e.from, e.to));
+      place(stopBars.current!, i, sp.x - e.dx * 0.25, 0.265, sp.z - e.dz * 0.25, 2.8, 0.04, 0.22, Math.atan2(e.dx, e.dz));
+      stopBars.current!.setColorAt(
+        i,
+        activeLight === 0 ? signalColors.stopRed : activeLight === 1 ? signalColors.stopAmber : signalColors.stopGreen,
+      );
+    });
+    signals.current!.instanceMatrix.needsUpdate = true;
+    signals.current!.instanceColor!.needsUpdate = true;
+    stopBars.current!.instanceMatrix.needsUpdate = true;
+    stopBars.current!.instanceColor!.needsUpdate = true;
+  });
+
+  return (
+    <>
+      {VEHICLE_CLASSES.map(cls => {
+        const spec = vehicleSet.classes[cls];
+        return (
+          <group key={cls}>
+            <instancedMesh
+              name={`traffic-${cls}`}
+              ref={el => {
+                bodyRefs.current[cls] = el;
+              }}
+              geometry={spec.bodyGeo}
+              boundingSphere={trafficBounds}
+              castShadow
+              receiveShadow
+              onClick={event => {
+                if (event.instanceId === undefined || useCity.getState().replay) return;
+                const id = classIds.current[cls][event.instanceId];
+                if (id === undefined || id < 0) return;
+                event.stopPropagation();
+                useCity.getState().selectVehicle(id);
+              }}
+              args={[undefined, undefined, 260]}
+              frustumCulled={false}
+            >
+              <meshPhysicalMaterial roughness={0.22} metalness={0.34} clearcoat={0.88} clearcoatRoughness={0.1} />
+            </instancedMesh>
+            {!lowQuality && (
+              <>
+                <instancedMesh
+                  ref={el => {
+                    cabinRefs.current[cls] = el;
+                  }}
+                  geometry={spec.cabinGeo}
+                  args={[undefined, undefined, 260]}
+                  frustumCulled={false}
+                >
+                  <meshPhysicalMaterial roughness={0.12} metalness={0.5} clearcoat={0.92} />
+                </instancedMesh>
+                {spec.accentGeo && (
+                  <instancedMesh
+                    ref={el => {
+                      accentRefs.current[cls] = el;
+                    }}
+                    geometry={spec.accentGeo}
+                    args={[undefined, undefined, 260]}
+                    frustumCulled={false}
+                  >
+                    <meshStandardMaterial roughness={0.38} metalness={0.4} />
+                  </instancedMesh>
+                )}
+              </>
+            )}
+          </group>
+        );
+      })}
+      {!lowQuality && (
+        <>
+          <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 1440]} frustumCulled={false}>
+            <meshStandardMaterial color="#182026" roughness={0.85} />
+          </instancedMesh>
+          <instancedMesh ref={wheelRims} geometry={vehicleSet.wheelRimGeo} args={[undefined, undefined, 1440]} frustumCulled={false}>
+            <meshStandardMaterial color="#cfdbe3" roughness={0.28} metalness={0.78} />
+          </instancedMesh>
+          <instancedMesh ref={head} args={[undefined, undefined, 720]} frustumCulled={false}>
+            <boxGeometry />
+            <meshBasicMaterial toneMapped={false} />
+          </instancedMesh>
+          <instancedMesh ref={tail} args={[undefined, undefined, 720]} frustumCulled={false}>
+            <boxGeometry />
+            <meshBasicMaterial toneMapped={false} />
+          </instancedMesh>
+          <instancedMesh ref={headCones} geometry={coneGeo} args={[undefined, undefined, 360]} frustumCulled={false}>
+            <meshBasicMaterial
+              ref={headConesMat}
+              map={headlightTex}
+              transparent
+              opacity={0}
+              blending={AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </instancedMesh>
+        </>
+      )}
+      <instancedMesh ref={signals} args={[undefined, undefined, edges.length * 3]} frustumCulled={false}>
+        <sphereGeometry args={[1, 8, 8]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={stopBars} args={[undefined, undefined, edges.length]} frustumCulled={false}>
+        <boxGeometry />
+        <meshBasicMaterial transparent opacity={0.55} toneMapped={false} />
+      </instancedMesh>
+    </>
+  );
+}
+
+/** 4-Corner Architectural Precision Reticle (replaces low-poly rings). */
+function CornerBracketReticle({
+  halfW,
+  halfL,
+  color = '#58b4ff',
+  opacity = 0.92,
+}: {
+  halfW: number;
+  halfL: number;
+  color?: string;
+  opacity?: number;
+}) {
+  const arm = Math.min(0.55, halfW * 0.48);
+  const t = 0.085;
+  const corners: Array<[number, number, number, number]> = [
+    [-1, -1, 1, 1],
+    [1, -1, -1, 1],
+    [-1, 1, 1, -1],
+    [1, 1, -1, -1],
+  ];
+  return (
+    <group>
+      {corners.map(([sx, sz, dx, dz], idx) => (
+        <group key={idx} position={[sx * halfW, 0.31, sz * halfL]}>
+          <mesh position={[(dx * arm) / 2, 0, 0]} raycast={() => null}>
+            <boxGeometry args={[arm, 0.045, t]} />
+            <meshBasicMaterial color={color} transparent opacity={opacity} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 0, (dz * arm) / 2]} raycast={() => null}>
+            <boxGeometry args={[t, 0.045, arm]} />
+            <meshBasicMaterial color={color} transparent opacity={opacity} toneMapped={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Floating translucent octahedron waypoint pin (replaces flat ring endpoints). */
+function WaypointPin({
+  position,
+  color,
+  scale = 1,
+  reducedMotion,
+}: {
+  position: [number, number, number];
+  color: string;
+  scale?: number;
+  reducedMotion: boolean;
+}) {
+  const pinRef = useRef<Mesh>(null);
+  useFrame(({clock}) => {
+    if (!pinRef.current) return;
+    const bob = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 2.8) * 0.16;
+    pinRef.current.position.y = 1.45 + bob;
+    if (!reducedMotion) pinRef.current.rotation.y = clock.elapsedTime * 1.1;
+  });
+  return (
+    <group position={[position[0], 0.3, position[2]]} scale={scale}>
+      <mesh ref={pinRef} position={[0, 1.45, 0]} raycast={() => null}>
+        <octahedronGeometry args={[0.52, 0]} />
+        <meshBasicMaterial color={color} transparent opacity={0.9} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.72, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.025, 0.025, 1.25, 6]} />
+        <meshBasicMaterial color={color} transparent opacity={0.45} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth = 0.42): BufferGeometry {
+  const n = points.length;
+  const positions = new Float32Array(n * 2 * 3);
+  const uvs = new Float32Array(n * 2 * 2);
+  const indices: number[] = [];
+
+  const arcLens = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    arcLens[i] = arcLens[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]);
+  }
+  const totalLen = Math.max(0.001, arcLens[n - 1]);
+
+  for (let i = 0; i < n; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(n - 1, i + 1)];
+    let tx = next[0] - prev[0];
+    let tz = next[2] - prev[2];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl;
+    tz /= tl;
+    const nx = -tz;
+    const nz = tx;
+
+    const p = points[i];
+    const u = arcLens[i] / totalLen;
+    const vi = i * 2;
+    positions[vi * 3] = p[0] - nx * halfWidth;
+    positions[vi * 3 + 1] = 0.46;
+    positions[vi * 3 + 2] = p[2] - nz * halfWidth;
+
+    positions[(vi + 1) * 3] = p[0] + nx * halfWidth;
+    positions[(vi + 1) * 3 + 1] = 0.46;
+    positions[(vi + 1) * 3 + 2] = p[2] + nz * halfWidth;
+
+    uvs[vi * 2] = u;
+    uvs[vi * 2 + 1] = 0;
+    uvs[(vi + 1) * 2] = u;
+    uvs[(vi + 1) * 2 + 1] = 1;
+
+    if (i < n - 1) {
+      indices.push(vi, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2);
+    }
+  }
+
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
+const RIBBON_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const RIBBON_FRAGMENT = /* glsl */ `
+  uniform float uProgress;
+  uniform float uOpacity;
+  uniform float uTime;
+  uniform vec3 uColor;
+  varying vec2 vUv;
+
+  void main() {
+    if (vUv.x > uProgress + 0.005) discard;
+    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.045), uProgress + 0.004, vUv.x);
+    float edge = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.75, vUv.y);
+    float pulse = 0.8 + 0.2 * sin(vUv.x * 26.0 - uTime * 5.2);
+    float tipGlow = exp(-abs(vUv.x - uProgress) * 42.0) * 0.7;
+    vec3 col = uColor * (pulse + tipGlow);
+    float alpha = edge * headMask * uOpacity;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+function GrowingGpuRibbon({
+  points,
+  reducedMotion,
+}: {
+  points: Array<[number, number, number]>;
+  reducedMotion: boolean;
+}) {
+  const {invalidate} = useThree();
+  const geometry = useMemo(() => buildRibbonGeometry(points, 0.44), [points]);
+  const uniforms = useMemo(
+    () => ({
+      uProgress: {value: reducedMotion ? 1 : 0},
+      uOpacity: {value: 0.92},
+      uTime: {value: 0},
+      uColor: {value: new Color('#58b4ff')},
+    }),
+    [geometry, reducedMotion],
+  );
+  const progressRef = useRef(reducedMotion ? 1 : 0);
+
+  useEffect(() => {
+    progressRef.current = reducedMotion ? 1 : 0;
+    uniforms.uProgress.value = progressRef.current;
+    return () => geometry.dispose();
+  }, [geometry, uniforms, reducedMotion]);
+
+  useFrame(({clock}, delta) => {
+    const dt = Math.min(delta, 0.05);
+    uniforms.uTime.value = clock.elapsedTime;
+    if (progressRef.current < 1) {
+      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.68);
+      uniforms.uProgress.value = easeOutCubic(progressRef.current);
+      invalidate();
+    } else if (!reducedMotion) {
+      invalidate();
+    }
+  });
+
+  return (
+    <mesh geometry={geometry} renderOrder={4} raycast={() => null}>
+      <shaderMaterial
+        vertexShader={RIBBON_VERTEX}
+        fragmentShader={RIBBON_FRAGMENT}
+        uniforms={uniforms}
+        transparent
+        blending={AdditiveBlending}
+        depthWrite={false}
+        side={DoubleSide}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
+
+/** Selected vehicle: 4-corner precision bracket reticle + leader pin + frosted HUD + zero-flash GPU trajectory ribbon. */
+function SelectedVehicleVisuals({reducedMotion}: {reducedMotion: boolean}) {
+  const inspection = useCity(selectedVehicle);
+  const replay = useCity(s => Boolean(s.replay));
+  const following = useCity(s => s.following);
+  const hudHidden = useCity(s => s.hudHidden);
+  const spawnMode = useCity(s => s.spawnMode);
+  const revision = useCity(s => s.revision);
+  const sim = useCity(s => s.sim);
+  const {invalidate} = useThree();
+
+  const reticleRef = useRef<Group>(null);
+  const cardGroup = useRef<Group>(null);
+  const animT = useRef(0);
+  const lastSelId = useRef<number | null>(null);
+
+  const liveCar = !replay && inspection && !inspection.arrived ? sim.cars.find(c => c.id === inspection.id) : undefined;
+  const pose = useMemo(() => (liveCar ? carPose(liveCar) : null), [liveCar, revision]);
+  const pathKey = liveCar ? `${liveCar.id}:${liveCar.path.join('-')}` : '';
+  const activePoints = useMemo(
+    () => (liveCar ? routePolyline(liveCar.path) : []),
+    [pathKey],
+  );
+
+  const selCls = liveCar ? vehicleClassFor(liveCar.id) : 'sedan';
+  const boxDims =
+    selCls === 'bus'
+      ? {hw: 1.18, hl: 2.48, roofY: 2.25}
+      : selCls === 'van'
+        ? {hw: 1.12, hl: 2.08, roofY: 1.8}
+        : selCls === 'suv'
+          ? {hw: 1.12, hl: 2.0, roofY: 1.65}
+          : {hw: 1.06, hl: 1.95, roofY: 1.4};
+
+  useEffect(() => {
+    const nextId = liveCar?.id ?? null;
+    if (lastSelId.current !== nextId) {
+      animT.current = reducedMotion ? 1 : 0;
+      lastSelId.current = nextId;
+    }
+  }, [liveCar?.id, reducedMotion]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    if (liveCar && pose) {
+      if (animT.current < 1) {
+        animT.current = reducedMotion ? 1 : Math.min(1, animT.current + dt / 0.42);
+        invalidate();
+      }
+      const e = easeOutExpo(animT.current);
+      if (reticleRef.current) {
+        reticleRef.current.position.set(pose.x, 0, pose.z);
+        reticleRef.current.rotation.set(0, pose.angle, 0);
+        reticleRef.current.scale.setScalar(1.38 - 0.32 * e);
+      }
+      if (cardGroup.current) {
+        cardGroup.current.position.set(pose.x, 4.15 + (1 - e) * 0.45, pose.z);
+      }
+    }
+  });
+
+  const endPt = activePoints.at(-1);
+  const stemHeight = Math.max(0.5, 4.15 - boxDims.roofY);
+
+  return (
+    <>
+      {liveCar && activePoints.length >= 2 && (
+        <>
+          <GrowingGpuRibbon key={pathKey} points={activePoints} reducedMotion={reducedMotion} />
+          {endPt && <WaypointPin position={endPt} color="#58b4ff" reducedMotion={reducedMotion} />}
+        </>
+      )}
+      {liveCar && pose && (
+        <>
+          <group ref={reticleRef} position={[pose.x, 0, pose.z]} rotation={[0, pose.angle, 0]}>
+            <CornerBracketReticle halfW={boxDims.hw} halfL={boxDims.hl} color="#38d9c0" opacity={0.94} />
+          </group>
+          {/* Thin hairline vertical leader stem connecting car roof to frosted card */}
+          {!hudHidden && !spawnMode && (
+            <>
+              <mesh position={[pose.x, boxDims.roofY + stemHeight / 2, pose.z]} raycast={() => null}>
+                <cylinderGeometry args={[0.022, 0.022, stemHeight, 6]} />
+                <meshBasicMaterial color="#7be6f0" transparent opacity={0.55} toneMapped={false} />
+              </mesh>
+              <group ref={cardGroup} position={[pose.x, 4.15, pose.z]}>
+                <Html center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
+                  <div className="hud-card-3d" style={{pointerEvents: 'auto'}}>
+                    <div className="hud-card-head">
+                      <strong>#{liveCar.id} · {CLASS_LABELS[selCls]}</strong>
+                      <span className={liveCar.speed < 1 ? 'badge-warn' : 'badge-ok'}>
+                        {liveCar.speed < 1 ? '等待' : '行驶'}
+                      </span>
+                    </div>
+                    <div className="hud-card-meta">
+                      <span>{(liveCar.speed * 3.6).toFixed(1)} km/h</span>
+                      <span>→ {names[liveCar.path[liveCar.path.length - 1]]}</span>
+                    </div>
+                    <div className="hud-card-actions">
+                      <button onClick={() => useCity.getState().setFollowing(!following)}>
+                        {following ? '停止跟随' : '跟随'}
+                      </button>
+                      <button onClick={() => useCity.getState().selectVehicle(null)}>✕</button>
+                    </div>
+                  </div>
+                </Html>
+              </group>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Junction markers: quiet precision dots + architectural 4-corner bracket & leader pin on selected junction. */
+const JunctionMarkers = memo(function JunctionMarkers() {
+  const selected = useCity(s => s.selected);
+  const junctionCardOpen = useCity(s => s.junctionCardOpen);
+  const spawnMode = useCity(s => s.spawnMode);
+  const spawnStart = useCity(s => s.spawnStart);
+  const hudHidden = useCity(s => s.hudHidden);
+  const sim = useCity(s => s.sim);
+  const frame = useCity(s => s.replay?.frame);
+  useCity(s => (s.replay ? 0 : s.revision));
+  const [hovered, setHovered] = useState<number | null>(null);
+
+  const signal = frame?.signals[selected] ?? sim.signals[selected];
+  const queues = frame ? [0, 0] : sim.queues(selected);
+  const phaseLabel =
+    signal.clearance > 0 ? '全红清空' : signal.yellow > 0 ? '黄灯' : signal.axis === 0 ? 'A 组绿灯' : 'B 组绿灯';
+  const selNode = nodes[selected];
+
+  return (
+    <>
+      {nodes.map(n => {
+        const isStart = spawnMode && spawnStart === n.id;
+        const isSel = !spawnMode && selected === n.id;
+        const isHover = hovered === n.id;
+        return (
+          <group key={n.id} position={[n.x, 0, n.z]}>
+            <mesh
+              name={`junction-${n.id}`}
+              position={[0, 0.28, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              onPointerOver={e => {
+                if (!spawnMode) return;
+                e.stopPropagation();
+                setHovered(n.id);
+              }}
+              onPointerOut={() => {
+                if (hovered === n.id) setHovered(null);
+              }}
+              onClick={e => {
+                e.stopPropagation();
+                const state = useCity.getState();
+                if (state.spawnMode) {
+                  if (state.spawnStart === null) {
+                    state.setSpawnStart(n.id);
+                  } else if (state.spawnStart === n.id) {
+                    state.setSpawnStart(null);
+                  } else {
+                    state.spawnManualCar(state.spawnStart, n.id);
+                  }
+                  return;
+                }
+                useCity.setState({selected: n.id, junctionCardOpen: true});
+              }}
+            >
+              <circleGeometry args={[3.6, 24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              {spawnMode ? (
+                <mesh>
+                  <ringGeometry args={[isStart ? 2.4 : isHover ? 2.0 : 1.1, isStart ? 3.0 : isHover ? 2.6 : 1.5, 24]} />
+                  <meshBasicMaterial
+                    color={isStart ? '#34d399' : '#58b4ff'}
+                    transparent
+                    opacity={isStart || isHover ? 0.92 : 0.62}
+                    toneMapped={false}
+                  />
+                </mesh>
+              ) : (
+                !isSel && (
+                  <mesh>
+                    <circleGeometry args={[0.85, 16]} />
+                    <meshBasicMaterial color="#5c889e" transparent opacity={0.32} />
+                  </mesh>
+                )
+              )}
+            </mesh>
+            {isSel && <CornerBracketReticle halfW={2.8} halfL={2.8} color="#f5cc8a" opacity={0.85} />}
+          </group>
+        );
+      })}
+
+      {spawnMode && hovered !== null && !hudHidden && (
+        <Html position={[nodes[hovered].x, 4.2, nodes[hovered].z]} center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
+          <div className="hud-card-3d hud-card-compact">
+            <strong>{names[hovered]}</strong>
+            <span>{spawnStart === null ? '点击设为起点' : spawnStart === hovered ? '已选起点（再点取消）' : '点击投放至此终点'}</span>
+          </div>
+        </Html>
+      )}
+
+      {!spawnMode && junctionCardOpen && !hudHidden && selNode && (
+        <>
+          <mesh position={[selNode.x, 2.8, selNode.z]} raycast={() => null}>
+            <cylinderGeometry args={[0.022, 0.022, 4.8, 6]} />
+            <meshBasicMaterial color="#f5cc8a" transparent opacity={0.45} toneMapped={false} />
+          </mesh>
+          <Html position={[selNode.x, 5.4, selNode.z]} center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
+            <div className="hud-card-3d" style={{pointerEvents: 'auto'}}>
+              <div className="hud-card-head">
+                <strong>{names[selected]}</strong>
+                <span className={signal.yellow > 0 ? 'badge-warn' : signal.clearance > 0 ? 'badge-danger' : 'badge-ok'}>
+                  {phaseLabel}
+                </span>
+              </div>
+              <div className="hud-card-meta">
+                <span>A 组排队 {queues[0]}</span>
+                <span>B 组排队 {queues[1]}</span>
+                <button className="hud-mini-close" onClick={() => useCity.getState().setJunctionCardOpen(false)}>✕</button>
+              </div>
+            </div>
+          </Html>
+        </>
+      )}
+    </>
+  );
+});
+
+const RoadHitTargets = memo(function RoadHitTargets() {
+  return (
+    <>
+      {roadLanes.map(({key, start, end, dx, dz}) => (
+        <mesh
+          key={key}
+          name={`road-${key}`}
+          position={[(start.x + end.x) / 2, 0.45, (start.z + end.z) / 2]}
+          rotation={[0, Math.atan2(dx, dz), 0]}
+          onClick={event => {
+            event.stopPropagation();
+            useCity.setState({selectedRoad: key});
+          }}
+        >
+          <boxGeometry args={[3.2, 0.3, Math.hypot(end.x - start.x, end.z - start.z)]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
+    </>
+  );
+});
+
+function RoadHighlights() {
+  const selected = useCity(s => s.selectedRoad);
+  const replayEvents = useCity(s => s.replay?.frame.events);
+  const signature = useCity(s => (s.replay ? '' : roadHighlights(s.sim)));
+  const hudHidden = useCity(s => s.hudHidden);
+  const sim = useCity(s => s.sim);
+
+  const textures = useMemo(() => {
+    const width = 64;
+    const height = 128;
+    const surface = new Uint8Array(width * height * 4);
+    const halo = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const across = Math.abs(((x + 0.5) / width) * 2 - 1);
+        const along = Math.abs(((y + 0.5) / height) * 2 - 1);
+        surface[i] = surface[i + 1] = surface[i + 2] = halo[i] = halo[i + 1] = halo[i + 2] = 255;
+        surface[i + 3] = Math.round(Math.min(1, (1 - across) * 8) * Math.min(1, (1 - along) * 20) * 255);
+        halo[i + 3] = Math.round((1 - across * across) ** 2 * Math.min(1, (1 - along) * 10) * 255);
+      }
+    const make = (data: Uint8Array) => {
+      const map = new DataTexture(data, width, height, RGBAFormat);
+      map.needsUpdate = true;
+      return map;
+    };
+    return {surface: make(surface), halo: make(halo)};
+  }, []);
+  useEffect(
+    () => () => {
+      textures.surface.dispose();
+      textures.halo.dispose();
+    },
+    [textures],
+  );
+
+  const events = replayEvents ?? Object.fromEntries(signature.split(',').filter(Boolean).map(entry => entry.split(':')));
+  const eventKeys = Object.keys(events);
+  const primaryEventKey = eventKeys.find(k => events[k] === 'closure') ?? eventKeys[0];
+
+  return (
+    <>
+      {roadLanes
+        .filter(e => e.key === selected || events[e.key])
+        .map(({key, from, to, start, end, dx, dz}) => {
+          const kind = events[key];
+          const color = kind === 'closure' ? '#fb7185' : kind === 'hold' ? '#a78bfa' : kind ? '#f59e0b' : '#38d9c0';
+          const active = key === selected;
+          const length = Math.hypot(end.x - start.x, end.z - start.z);
+          const cx = (start.x + end.x) / 2;
+          const cz = (start.z + end.z) / 2;
+          const yaw = Math.atan2(dx, dz);
+
+          return (
+            <group key={key} name={`road-highlight-${key}`} position={[cx, 0.225, cz]} rotation={[0, yaw, 0]}>
+              <mesh name="road-surface-halo" position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[6.8, length, 1]} renderOrder={1} raycast={() => null}>
+                <planeGeometry />
+                <meshBasicMaterial map={textures.halo} color={color} transparent opacity={active ? 0.36 : 0.24} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+              </mesh>
+              <mesh name="road-surface-glow" rotation={[-Math.PI / 2, 0, 0]} scale={[4.1, length, 1]} renderOrder={2} raycast={() => null}>
+                <planeGeometry />
+                <meshStandardMaterial map={textures.surface} color={color} emissive={color} emissiveIntensity={kind ? 1.85 : active ? 1.5 : 0.9} roughness={1} metalness={0} transparent opacity={kind ? 0.88 : active ? 0.84 : 0.68} depthWrite={false} />
+              </mesh>
+              {kind === 'closure' &&
+                [-length * 0.42, length * 0.42].map((offsetZ, idx) => (
+                  <group key={idx} position={[0, 0.55, offsetZ]}>
+                    <mesh>
+                      <boxGeometry args={[3.4, 0.52, 0.32]} />
+                      <meshBasicMaterial color={[2.1, 0.42, 0.52]} toneMapped={false} />
+                    </mesh>
+                    {[-1.1, 0, 1.1].map((bx, j) => (
+                      <mesh key={j} position={[bx, 0.02, 0]}>
+                        <boxGeometry args={[0.45, 0.56, 0.36]} />
+                        <meshStandardMaterial color="#f5f8fa" roughness={0.5} />
+                      </mesh>
+                    ))}
+                  </group>
+                ))}
+              {kind && !hudHidden && (key === primaryEventKey || key === selected) && (
+                <Html position={[0, 5.2, 0]} center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
+                  <div className={`hud-card-3d hud-event-badge ${kind === 'closure' ? 'is-closure' : 'is-warn'}`}>
+                    <strong>{kind === 'closure' ? '⛔ 封路中' : kind === 'hold' ? '⏳ 下游保持' : '⚠ 限速预警'}</strong>
+                    <span>
+                      {names[from]} → {names[to]}
+                      {kind === 'speed' ? ` · ${(sim.roadSpeed(key) * 3.6).toFixed(0)} km/h` : ''}
+                    </span>
+                  </div>
+                </Html>
+              )}
+            </group>
+          );
+        })}
+    </>
+  );
+}
+
+function HeatmapOverlay3D() {
+  const enabled = useCity(s => s.heatmap3D);
+  const ref = useRef<InstancedMesh>(null);
+  const dummy = useMemo(() => new Object3D(), []);
+  const colors = useMemo(
+    () => ({
+      clear: new Color('#34d399'),
+      slow: new Color('#f59e0b'),
+      jam: new Color('#fb7185'),
+      tmp: new Color(),
+    }),
+    [],
+  );
+
+  useFrame(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const state = useCity.getState();
+    mesh.visible = state.heatmap3D;
+    if (!state.heatmap3D) return;
+
+    const vehicles = state.replay?.frame.vehicles ?? state.sim.cars;
+    const stats = new Map<string, {count: number; speedSum: number; slow: number}>();
+    for (const c of vehicles) {
+      const k = 'road' in c ? c.road : c.crossing ? null : `${c.path[c.leg]}-${c.path[c.leg + 1]}`;
+      if (!k) continue;
+      const entry = stats.get(k) ?? {count: 0, speedSum: 0, slow: 0};
+      entry.count++;
+      entry.speedSum += c.speed;
+      if (c.speed < 1.2) entry.slow++;
+      stats.set(k, entry);
+    }
+
+    let count = 0;
+    roadLanes.forEach(lane => {
+      const s = stats.get(lane.key);
+      if (!s) return;
+      const avg = s.speedSum / s.count;
+      const len = Math.hypot(lane.end.x - lane.start.x, lane.end.z - lane.start.z);
+      dummy.position.set((lane.start.x + lane.end.x) / 2, 0.25, (lane.start.z + lane.end.z) / 2);
+      dummy.rotation.set(0, Math.atan2(lane.dx, lane.dz), 0);
+      dummy.scale.set(2.4, 1, len);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(count, dummy.matrix);
+
+      if (s.slow >= 2 || avg < 2.2) colors.tmp.copy(colors.jam);
+      else if (avg < 5.5) colors.tmp.copy(colors.slow);
+      else colors.tmp.copy(colors.clear);
+      mesh.setColorAt(count, colors.tmp);
+      count++;
+    });
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={ref} name="heatmap-3d" visible={enabled} args={[undefined, undefined, roadLanes.length]} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial transparent opacity={0.48} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+    </instancedMesh>
+  );
+}
+
+function NavigationRoute({reducedMotion}: {reducedMotion: boolean}) {
+  const live = useCity(s => !s.replay);
+  const route = useCity(s => s.route);
+  const points = useMemo(() => routePolyline(route), [route]);
+  const pulseRef = useRef<InstancedMesh>(null);
+  const dummy = useMemo(() => new Object3D(), []);
+
+  useFrame(({clock}) => {
+    const mesh = pulseRef.current;
+    if (!mesh || !live || points.length < 2) return;
+    const t = reducedMotion ? 0 : clock.elapsedTime * 0.35;
+    const beadCount = 5;
+    for (let i = 0; i < beadCount; i++) {
+      const frac = ((t + i / beadCount) % 1) * (points.length - 1);
+      const idx = Math.floor(frac);
+      const fracSub = frac - idx;
+      const a = points[idx];
+      const b = points[Math.min(idx + 1, points.length - 1)];
+      dummy.position.set(
+        a[0] + (b[0] - a[0]) * fracSub,
+        0.62,
+        a[2] + (b[2] - a[2]) * fracSub,
+      );
+      dummy.scale.setScalar(0.5);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.count = beadCount;
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  if (!live || points.length < 2) return null;
+  const start = points[0];
+  const end = points[points.length - 1];
+  return (
+    <>
+      <Line name="navigation-route" points={points} color="#38d9c0" lineWidth={4.2} raycast={() => null} />
+      <instancedMesh ref={pulseRef} args={[undefined, undefined, 5]} raycast={() => null}>
+        <sphereGeometry args={[1, 8, 8]} />
+        <meshBasicMaterial color={[0.6, 2.0, 1.7]} toneMapped={false} />
+      </instancedMesh>
+      <WaypointPin position={start} color="#38d9c0" scale={0.95} reducedMotion={reducedMotion} />
+      <WaypointPin position={end} color="#f59e0b" scale={1.1} reducedMotion={reducedMotion} />
+    </>
+  );
+}
+
+const PRESET_VIEWS: Record<ViewPreset, {pos: [number, number, number]; target: [number, number, number]; fitBase: number}> = {
+  perspective: {pos: [162, 122, 176], target: [4, 6, 4], fitBase: 1.05},
+  overview: {pos: [250, 220, 260], target: [10, 0, 12], fitBase: 1.18},
+  top: {pos: [10, 355, 22], target: [10, 0, 14], fitBase: 1.18},
+  closeup: {pos: [76, 42, 88], target: [0, 6, 0], fitBase: 1.0},
+};
+
+function CameraRig({
+  viewRequest,
+  reducedMotion,
+}: {
+  viewRequest: {preset: ViewPreset; nonce: number};
+  reducedMotion: boolean;
+}) {
+  const controls = useRef<OrbitControlsType>(null);
+  const {camera, size, invalidate} = useThree();
+  const autoOrbit = useCity(s => s.autoOrbit);
+  const following = useCity(s => s.following);
+  const cameraTargetRequest = useCity(s => s.cameraTargetRequest);
+  const position = useMemo(() => new Vector3(), []);
+
+  const fly = useRef<{
+    active: boolean;
+    t: number;
+    duration: number;
+    fromPos: Vector3;
+    toPos: Vector3;
+    fromTarget: Vector3;
+    toTarget: Vector3;
+  }>({
+    active: false,
+    t: 0,
+    duration: 0.85,
+    fromPos: new Vector3(),
+    toPos: new Vector3(),
+    fromTarget: new Vector3(),
+    toTarget: new Vector3(),
+  });
+
+  useEffect(() => {
+    const orbit = controls.current;
+    if (!orbit) return;
+    const cancelFly = () => {
+      fly.current.active = false;
+    };
+    orbit.addEventListener('start', cancelFly);
+    return () => orbit.removeEventListener('start', cancelFly);
+  }, []);
+
+  const triggerFly = (toPos: Vector3, toTarget: Vector3, instant: boolean) => {
+    if (instant) {
+      fly.current.active = false;
+      camera.position.copy(toPos);
+      controls.current?.target.copy(toTarget);
+      controls.current?.update();
+      invalidate();
+      return;
+    }
+    fly.current.active = true;
+    fly.current.t = 0;
+    fly.current.duration = 0.85;
+    fly.current.fromPos.copy(camera.position);
+    fly.current.toPos.copy(toPos);
+    fly.current.fromTarget.copy(controls.current?.target ?? toTarget);
+    fly.current.toTarget.copy(toTarget);
+    invalidate();
+  };
+
+  useEffect(() => {
+    const cfg = PRESET_VIEWS[viewRequest.preset];
+    const aspect = size.width / Math.max(1, size.height);
+    const fit = Math.max(1, cfg.fitBase / aspect);
+    triggerFly(
+      new Vector3(...cfg.pos).multiplyScalar(fit),
+      new Vector3(...cfg.target),
+      viewRequest.nonce === 0 || reducedMotion,
+    );
+  }, [viewRequest.preset, viewRequest.nonce, camera, size.width, size.height, reducedMotion, invalidate]);
+
+  useEffect(() => {
+    if (!cameraTargetRequest) return;
+    triggerFly(
+      new Vector3(...cameraTargetRequest.pos),
+      new Vector3(...cameraTargetRequest.target),
+      reducedMotion,
+    );
+  }, [cameraTargetRequest?.nonce]);
+
+  useFrame((_, delta) => {
+    const orbit = controls.current;
+    if (!orbit) return;
+
+    if (fly.current.active) {
+      fly.current.t = Math.min(1, fly.current.t + Math.min(delta, 0.05) / fly.current.duration);
+      const k = easeInOutCubic(fly.current.t);
+      camera.position.lerpVectors(fly.current.fromPos, fly.current.toPos, k);
+      orbit.target.lerpVectors(fly.current.fromTarget, fly.current.toTarget, k);
+      orbit.update();
+      if (fly.current.t >= 1) fly.current.active = false;
+      else invalidate();
+      return;
+    }
+
+    const state = useCity.getState();
+    const inspection = selectedVehicle(state);
+    if (!state.replay && state.following && inspection) {
+      const car = state.sim.cars.find(c => c.id === inspection.id);
+      if (car) {
+        const pose = carPose(car);
+        position
+          .set(pose.x, 0, pose.z)
+          .sub(orbit.target)
+          .multiplyScalar(reducedMotion || !state.running ? 1 : Math.min(1, delta * 8));
+        orbit.target.add(position);
+        camera.position.add(position);
+      }
+    }
+
+    orbit.target.x = Math.max(-165, Math.min(165, orbit.target.x));
+    orbit.target.z = Math.max(-165, Math.min(165, orbit.target.z));
+    orbit.target.y = Math.max(0, Math.min(35, orbit.target.y));
+    if (camera.position.y < 14) camera.position.y = 14;
+
+    if (state.autoOrbit && !reducedMotion && !state.following) invalidate();
+  });
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      minDistance={38}
+      maxDistance={480}
+      minPolarAngle={0.08}
+      maxPolarAngle={Math.PI * 0.43}
+      autoRotate={autoOrbit && !reducedMotion && !following}
+      autoRotateSpeed={0.45}
+      enableDamping={!reducedMotion}
+      dampingFactor={0.08}
+    />
+  );
+}
+
+function CityClock() {
+  const replay = useCity(s => s.replay?.frame.time);
+  const mode = useCity(s => s.daylightMode);
+  const time = useCity(s => dayState(s.dayElapsed, s.daylightMode).time);
+  const lampsOn = useCity(s => dayState(s.dayElapsed, s.daylightMode).lampsOn);
+  if (replay !== undefined)
+    return (
+      <span className="city-clock">
+        回放时间 <b>{replay} 秒</b>
+      </span>
+    );
+  return (
+    <span className="city-clock" title="运行 5 分钟为一天；支持下方快速跳转时刻或拖动滑块">
+      <span>{mode === 'auto' ? '城市时间' : '预览时间'}</span>
+      <b data-testid="city-clock">{time}</b>
+      <small>{lampsOn ? '路灯开' : '路灯关'}</small>
+    </span>
+  );
+}
+
+const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotion: boolean}) {
+  const mode = useCity(s => s.daylightMode);
+  const autoOrbit = useCity(s => s.autoOrbit);
+  const timelapse = useCity(s => s.timelapse);
+  const spawnMode = useCity(s => s.spawnMode);
+  const spawnStart = useCity(s => s.spawnStart);
+  const heatmap3D = useCity(s => s.heatmap3D);
+  const activeDemo = useCity(s => s.activeDemo);
+  const hour = useCity(s => dayState(s.dayElapsed, s.daylightMode).hour);
+  const metrics = useCity(s => s.replay?.frame.metrics ?? s.sim.history.at(-1));
+
+  const [viewRequest, setViewRequest] = useState<{preset: ViewPreset; nonce: number}>({
+    preset: 'perspective',
+    nonce: 0,
+  });
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const flyTo = (preset: ViewPreset) => setViewRequest(v => ({preset, nonce: v.nonce + 1}));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.key === 'r' || e.key === 'R') flyTo('perspective');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function exportPng() {
+    const canvas = stageRef.current?.querySelector('canvas');
+    if (!canvas) return;
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cityverse-${dayState(useCity.getState().dayElapsed, useCity.getState().daylightMode).time.replace(':', '')}.png`;
+    a.click();
+  }
+
+  function toggleRecord() {
+    if (recording) {
+      recorderRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+    const canvas = stageRef.current?.querySelector('canvas');
+    if (!canvas || typeof MediaRecorder === 'undefined') return;
+    const stream = canvas.captureStream(60);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 8_000_000});
+    const chunks: Blob[] = [];
+    rec.ondataavailable = e => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    rec.onstop = () => {
+      const blob = new Blob(chunks, {type: 'video/webm'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cityverse-demo-${Date.now()}.webm`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+    };
+    recorderRef.current = rec;
+    rec.start();
+    setRecording(true);
+  }
+
+  return (
+    <div ref={stageRef} style={{width: '100%', height: '100%', position: 'relative'}}>
+      <div className="city-toolbar">
+        <div className="city-toolbar-row">
+          <CityClock />
+          <select
+            aria-label="昼夜模式"
+            value={mode}
+            onChange={e => useCity.getState().setDaylightMode(e.target.value as DaylightMode)}
+          >
+            <option value="auto">自动昼夜</option>
+            <option value="day">日景预览</option>
+            <option value="night">夜景预览</option>
+          </select>
+        </div>
+
+        <div className="city-time-controls">
+          <div className="city-time-pills" role="group" aria-label="快速跳转城市时刻">
+            {(
+              [
+                [6.5, '🌅 06:30'],
+                [12, '☀️ 12:00'],
+                [17.75, '🌇 17:45'],
+                [23, '🌙 23:00'],
+              ] as const
+            ).map(([h, label]) => (
+              <button
+                key={h}
+                className={Math.abs(hour - h) < 0.35 && mode === 'auto' ? 'active' : ''}
+                onClick={() => useCity.getState().setCityHour(h)}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              className={timelapse ? 'active' : ''}
+              onClick={() => useCity.getState().setTimelapse(!timelapse)}
+              title="15 秒快速演示昼夜光影变化（不影响交通物理流速）"
+            >
+              ⏱ 延时
+            </button>
+          </div>
+          <input
+            aria-label="城市时刻滑块"
+            className="city-time-slider"
+            type="range"
+            min={0}
+            max={23.9}
+            step={0.1}
+            value={Number(hour.toFixed(1))}
+            onChange={e => useCity.getState().setCityHour(parseFloat(e.target.value))}
+          />
+        </div>
+
+        <div className="city-toolbar-buttons">
+          <button className={viewRequest.preset === 'perspective' ? 'active' : ''} onClick={() => flyTo('perspective')}>
+            默认视角
+          </button>
+          <button className={viewRequest.preset === 'overview' ? 'active' : ''} onClick={() => flyTo('overview')}>
+            全岛鸟瞰
+          </button>
+          <button className={viewRequest.preset === 'top' ? 'active' : ''} onClick={() => flyTo('top')}>
+            俯视路网
+          </button>
+          <button className={viewRequest.preset === 'closeup' ? 'active' : ''} onClick={() => flyTo('closeup')}>
+            街区近景
+          </button>
+          <button
+            className={autoOrbit ? 'active' : ''}
+            aria-pressed={autoOrbit}
+            onClick={() => useCity.getState().setAutoOrbit(!autoOrbit)}
+          >
+            {autoOrbit ? '⏸ 巡航' : '⟳ 巡航'}
+          </button>
+          <button
+            className={heatmap3D ? 'active' : ''}
+            aria-pressed={heatmap3D}
+            onClick={() => useCity.getState().setHeatmap3D(!heatmap3D)}
+          >
+            🔥 热力
+          </button>
+          <button
+            className={spawnMode ? 'active' : ''}
+            aria-pressed={spawnMode}
+            onClick={() => useCity.getState().setSpawnMode(!spawnMode)}
+          >
+            🚗 放车
+          </button>
+          <button onClick={exportPng} title="导出高清 PNG 静图，适合贴入 Word 学习报告">
+            📸 静图
+          </button>
+          <button className={recording ? 'active' : ''} onClick={toggleRecord} title="一键录制纯净 3D 镜头视频 (.webm)">
+            {recording ? '⏹ 停止' : '⏺ 录屏'}
+          </button>
+        </div>
+      </div>
+
+      {spawnMode && (
+        <div className="spawn-banner">
+          <span>
+            {spawnStart === null
+              ? '🚗 投放模式：请在 3D 城市中点击一个路口作为起点'
+              : `已选起点【${names[spawnStart]}】→ 请点击终点路口投放车辆`}
+          </span>
+          {spawnStart !== null && (
+            <button
+              onClick={() => {
+                const others = nodes.filter(n => n.id !== spawnStart);
+                const end = others[Math.floor(Math.random() * others.length)].id;
+                useCity.getState().spawnManualCar(spawnStart, end);
+              }}
+            >
+              🎲 随机终点投放
+            </button>
+          )}
+          <button onClick={() => useCity.getState().setSpawnMode(false)}>完成</button>
+        </div>
+      )}
+
+      {activeDemo && !spawnMode && (
+        <div className="demo-subtitle-bar">
+          <div className="demo-subtitle-text">
+            <strong>{activeDemo.title}</strong>
+            <span>{activeDemo.subtitle}</span>
+          </div>
+          <div className="demo-subtitle-meta">
+            {metrics && (
+              <em>
+                在途 {metrics.count.toFixed(0)} 辆 · 均速 {metrics.speed.toFixed(1)} km/h
+              </em>
+            )}
+            {activeDemo.focusRoad && (
+              <button
+                onClick={() => {
+                  const [f, t] = activeDemo.focusRoad!.split('-').map(Number);
+                  const a = nodes[f];
+                  const b = nodes[t];
+                  if (a && b) {
+                    const cx = (a.x + b.x) / 2;
+                    const cz = (a.z + b.z) / 2;
+                    useCity.getState().focusCamera([cx + 42, 42, cz + 56], [cx, 2, cz]);
+                  }
+                }}
+              >
+                🎯 聚焦事发路段
+              </button>
+            )}
+            <button onClick={() => useCity.getState().setActiveDemo(null)}>✕</button>
+          </div>
+        </div>
+      )}
+
+      <Canvas
+        key={String(lowQuality)}
+        frameloop="demand"
+        shadows={!lowQuality}
+        camera={{position: [162, 122, 176], fov: 44, near: 0.5, far: 1850}}
+        dpr={lowQuality ? 1 : [1, 2]}
+        gl={{
+          antialias: true,
+          preserveDrawingBuffer: true,
+          powerPreference: 'high-performance',
+          toneMapping: ACESFilmicToneMapping,
+        }}
+        onCreated={({gl}) => {
+          gl.shadowMap.type = PCFSoftShadowMap;
+          gl.toneMappingExposure = 0.96;
+        }}
+      >
+        <color attach="background" args={['#1d3a4d']} />
+        <fog attach="fog" args={['#7ab3c4', 650, 1420]} />
+        <SkyDome reducedMotion={reducedMotion} />
+        <Lighting lowQuality={lowQuality} reducedMotion={reducedMotion} />
+        <Ocean reducedMotion={reducedMotion} />
+        <Town reducedMotion={reducedMotion} />
+        <Traffic lowQuality={lowQuality} reducedMotion={reducedMotion} />
+        <HeatmapOverlay3D />
+        <JunctionMarkers />
+        <RoadHitTargets />
+        <RoadHighlights />
+        <NavigationRoute reducedMotion={reducedMotion} />
+        <SelectedVehicleVisuals reducedMotion={reducedMotion} />
+        <CameraRig viewRequest={viewRequest} reducedMotion={reducedMotion} />
+        <PostProcessing lowQuality={lowQuality} />
+      </Canvas>
+    </div>
+  );
+});
+
 export default City;

@@ -107,6 +107,7 @@ export class Simulation {
   private movementPlans=new Map<number,{plan:ReturnType<typeof createMovementPlan>;phase:number}>();
   routing:Routing; junctionMode:JunctionMode='parallel'; reroutes=0; rerouteLog:Reroute[]=[]; incidentOverride:boolean|null=null; events:EventRecord[]=[]; private eventId=0; initialSeed:number;
   cars:Car[]=[];pending:Pending[]=[];demands:Demand[]=[];
+  manualCarIds=new Set<number>();
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   completedTripTimes:number[]=[];
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
@@ -529,6 +530,23 @@ export class Simulation {
       this.serial++;
     }
     this.pending=retained;
+  }
+  spawnManualCar(start:number,end:number):number|null{
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start===end||start<0||end<0||start>=nodes.length||end>=nodes.length)return null;
+    const path=astar(start,end,this.planningWeights());
+    if(path.length<2)return null;
+    const demand:Demand={id:this.demands.length,at:this.time,start,end};
+    this.demands.push(demand);
+    this.manualCarIds.add(demand.id);
+    const key=`${path[0]}-${path[1]}`;
+    if(this.cars.length<300&&!this.roadClosed(key)&&this.entryFree(key)){
+      const car:Car={id:demand.id,path,leg:0,p:entryProgress(path[0],path[1]),speed:0,wait:0,born:demand.at,entryWait:0};
+      this.cars.push(car);
+      this.serial++;
+    }else{
+      this.pending.push({...demand,path});
+    }
+    return demand.id;
   }
   step(dt:number){
     if(!Number.isFinite(dt)||dt<=0||dt>.1)throw new Error('Use a finite fixed step of at most 0.1 seconds');
