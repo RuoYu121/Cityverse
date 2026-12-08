@@ -1,5 +1,5 @@
 import {activeEvent,validateEvent,replayableEvent,SCENARIO_EVENT_LIMIT,SCENARIO_EVENT_LIMIT_MESSAGE,type EventSpec,type EventRecord} from './trafficEvents';
-import {astar,nodes,edges,road,roadMovementAt,lanePoint,laneAxis,laneGeometry,entryProgress,stopProgress,routeCost} from './network';
+import {astar,nodes,edges,road,roadMovementAt,lanePoint,laneAxis,laneGeometry,entryProgress,stopProgress,routeCost,activeIncidentRoads} from './network';
 import {pressureRequest,type PressureDecision,type PressureMovement} from './pressurePolicy';
 import {segmentDistance} from './geometry';
 import {IDM,idmAcceleration,integrateMotion,approachSpeed,type FollowingModel} from './following';
@@ -51,6 +51,10 @@ export function compatible(a:Car,b:Car):boolean {
  if(compatibilityCache.size>10000)compatibilityCache.clear();compatibilityCache.set(key,safe);return safe;
 }
 export type Reroute = {time:number;carId:number;before:number[];after:number[];savedCost:number;cause:'closure'|'improvement';oldCost:number|null;newCost:number};
+export function clearSimulationCaches(){
+  compatibilityCache.clear();
+  crossingTemplates.clear();
+}
 const EPS = 1e-8, ACCEL = 2.5, BRAKE = 4, CROSS_SPEED = 4;
 type Point = Readonly<{x:number;z:number}>;
 export type Crossing = {node:number;outKey:string|null;distance:number;length:number;points:readonly Point[];samples:readonly number[]};
@@ -159,7 +163,7 @@ export class Simulation {
   }
   random(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296;}
   key(c:Car){return `${c.path[c.leg]}-${c.path[c.leg+1]}`;}
-  incident(key:string){return (this.incidentOverride??(this.scenario==='incident'))&&(key==='12-13'||key==='13-12');}
+  incident(key:string){return (this.incidentOverride??(this.scenario==='incident'))&&(key===activeIncidentRoads[0]||key===activeIncidentRoads[1]);}
   addEvent(spec:EventSpec){
     validateEvent(spec);
     if(this.events.filter(replayableEvent).length>=SCENARIO_EVENT_LIMIT)throw Error(SCENARIO_EVENT_LIMIT_MESSAGE);

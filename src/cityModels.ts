@@ -1,6 +1,8 @@
 import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
 import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
 import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
+import {buildTianheScene} from './maps/tianheModels';
+import type {CitySceneData,MapId} from './maps/types';
 
 export type Kind='box'|'stone'|'glass'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
@@ -316,4 +318,33 @@ for(let i=0;i<shoreline.length-1;i+=4){
   glass(bx,-.52,bz,1.0,.42,1.6,'#3a6c80',ang+Math.PI/2);
   cylinder(bx,1.1,bz,.045,3.2,'#d4dee6');
  }
+}
+
+const organicScene:CitySceneData={
+ mapId:'organic',
+ districtModels,
+ citySurfaces,
+ buildingFootprints,
+ terrainOutline,
+ underlays:[],
+ cameraPresets:{
+  perspective:{pos:[162,122,176],target:[4,6,4],fitBase:1.05},
+  overview:{pos:[250,220,260],target:[10,0,12],fitBase:1.18},
+  top:{pos:[10,355,22],target:[10,0,14],fitBase:1.18},
+  closeup:{pos:[76,42,88],target:[0,6,0],fitBase:1.0},
+ },
+ presetLabels:{
+  perspective:'默认视角',
+  overview:'全岛鸟瞰',
+  top:'俯视路网',
+  closeup:'街区近景',
+ },
+ expresswayKeys:new Set(),
+};
+
+let cachedTianheScene:CitySceneData|null=null;
+export function getCityScene(mapId:MapId):CitySceneData{
+ if(mapId==='organic')return organicScene;
+ if(!cachedTianheScene)cachedTianheScene=buildTianheScene();
+ return cachedTianheScene;
 }

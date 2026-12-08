@@ -9,7 +9,8 @@ import TrafficMap2D from './TrafficMap2D';
 import VehicleInspection from './VehicleInspection';
 import {junctionDiagnostics} from './junctionDiagnostics';
 import RouteComparison, {type RouteSnapshot} from './RouteComparison';
-import {edges, laneAxis, searchRoute} from './network';
+import {activeDefaultRoute, activeHeroRoad, activeIncidentLabel, edges, getNetworkMeta, laneAxis, searchRoute} from './network';
+import type {MapId} from './maps/types';
 import {followingLabels} from './following';
 import {liveRoutingLabels} from './routingLabels';
 import {useCity} from './store';
@@ -34,11 +35,13 @@ class SceneBoundary extends Component<{children: ReactNode; fallback: ReactNode;
 }
 
 function Header({onReset}: {onReset: () => void}) {
+  const mapId = useCity(s => s.mapId);
   const running = useCity(s => s.running);
   const rate = useCity(s => s.rate);
   const elapsed = useCity(s => Math.floor(s.sim.time));
   const clock = [Math.floor(elapsed/60), elapsed%60].map(n => String(n).padStart(2,'0')).join(':');
-  return <header className="clean-header"><div className="brand"><span className="logo">C<span>V</span></span><div><h1>CITYVERSE</h1><p>智慧交通数字孪生</p></div></div>
+  const subtitle = getNetworkMeta(mapId).subtitle;
+  return <header className="clean-header"><div className="brand"><span className="logo">C<span>V</span></span><div><h1>CITYVERSE</h1><p>{subtitle}</p></div></div>
     <div className="header-right"><div className="status"><i/> {running?'仿真运行':'仿真暂停'} <b>{clock}</b></div>
       <div className="controls"><button className="run-button" onClick={()=>useCity.setState({running:!running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button>
         <select aria-label="仿真速度" value={rate} onChange={e=>useCity.setState({rate:+e.target.value})}><option value={1}>1× 速度</option><option value={2}>2× 速度</option><option value={4}>4× 速度</option></select>
@@ -196,8 +199,9 @@ function LatestReroute({onShow}: {onShow: (path: number[], time: number) => void
 }
 
 function Settings({clearRoute}: {clearRoute: () => void}) {
+  const mapId = useCity(s => s.mapId);
   const sim = useCity(s => s.sim);
-  useCity(useShallow(s => [s.sim.mode, s.sim.adaptiveRule, s.sim.followingModel, s.sim.junctionMode, s.sim.junctionFollowing, s.sim.exitReservation, s.sim.turnFairness, s.sim.routing, s.sim.incident('12-13'), s.sim.reroutes]));
+  useCity(useShallow(s => [s.sim.mode, s.sim.adaptiveRule, s.sim.followingModel, s.sim.junctionMode, s.sim.junctionFollowing, s.sim.exitReservation, s.sim.turnFairness, s.sim.routing, s.sim.incident(activeHeroRoad), s.sim.reroutes, mapId]));
   const actions = useCity.getState();
   function resetSimulation() {
     actions.reset(sim.scenario);
@@ -242,8 +246,8 @@ function Settings({clearRoute}: {clearRoute: () => void}) {
           onClick={()=>{sim.routing=routing;actions.tick();}}>{liveRoutingLabels[routing]}</button>
       )}</div>
       <p className="hint">策略作用于新需求和后续改道，在途车辆保留当前路线。</p>
-      <button className="event-button" onClick={()=>{sim.incidentOverride=!sim.incident('12-13');actions.tick();}}>
-        {sim.incident('12-13')?'解除中央东路限速':'注入中央东路限速'}
+      <button className="event-button" onClick={()=>{sim.incidentOverride=!sim.incident(activeHeroRoad);actions.tick();}}>
+        {sim.incident(activeHeroRoad)?`解除${activeIncidentLabel}限速`:`注入${activeIncidentLabel}限速`}
       </button>
       <p className="hint">累计改道 {sim.reroutes} 次 · 冷却 12 秒</p>
     </div>
@@ -261,6 +265,7 @@ function ResearchDisclosure() {
 }
 
 export default function App() {
+ const mapId = useCity(s => s.mapId);
  const replaying = useCity(s=>Boolean(s.replay));
  const sim = useCity(s => s.sim);
  const route = useCity(s => s.route);
@@ -268,10 +273,18 @@ export default function App() {
  const hudHidden = useCity(s => s.hudHidden);
  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
  const [routeSnapshot, setRouteSnapshot] = useState<RouteSnapshot|null>(null);
- const [start, setStart] = useState(25), [end, setEnd] = useState(nodes.length - 1);
+ const [start, setStart] = useState(() => activeDefaultRoute[0]), [end, setEnd] = useState(() => activeDefaultRoute[1]);
  const [planned, setPlanned] = useState<{sim: typeof sim; time: number}|null>(null);
  const routeTime = planned?.sim === sim ? planned.time : null;
  const setRouteTime = (time: number|null) => setPlanned(time===null ? null : {sim, time});
+ const mapMeta = getNetworkMeta(mapId);
+
+ useEffect(() => {
+   setStart(activeDefaultRoute[0]);
+   setEnd(activeDefaultRoute[1]);
+   setRouteSnapshot(null);
+   setPlanned(null);
+ }, [mapId]);
 
  useEffect(() => {
    const onKeyDown = (e: KeyboardEvent) => {
@@ -330,10 +343,27 @@ export default function App() {
 
  return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion}>
   <Header onReset={()=>reset(sim.scenario)}/>
-  <div className="clean-heading"><div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>城市交通，一目了然<span>。</span></h2></div><p>模拟交通状态，探索更高效的城市运行方式。</p></div>
+  <div className="clean-heading">
+    <div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>{mapMeta.headingTitle}<span>。</span></h2></div>
+    <div className="heading-actions">
+      <div className="map-switcher" role="group" aria-label="城市地图切换">
+        {(['tianhe', 'organic'] as MapId[]).map(id => (
+          <button
+            key={id}
+            className={mapId === id ? 'active' : ''}
+            aria-pressed={mapId === id}
+            onClick={() => useCity.getState().setMap(id)}
+          >
+            {id === 'tianhe' ? '🌆 广州天河中心区' : '🏝 经典滨海岛城'}
+          </button>
+        ))}
+      </div>
+      <p>{mapMeta.headingSub}</p>
+    </div>
+  </div>
   <div className="clean-workspace">
    <div className="city-column">
-    <div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>城市实时视图</h3><span className="subtle">{nodes.length} 个路口 · 模拟数据</span></div>
+    <div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>{mapMeta.label} · 实时视图</h3><span className="subtle">{nodes.length} 个路口 · {edges.length / 2} 条双向道路</span></div>
      <div className="scenario-tabs" aria-label="交通场景">{(Object.keys(scenarioLabels) as Scenario[]).map(s=><button key={s} className={s===sim.scenario?'active':''} aria-pressed={s===sim.scenario} onClick={()=>reset(s)}>{scenarioLabels[s]}</button>)}</div>
     </div>
     <DemoScenes/>

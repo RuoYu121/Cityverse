@@ -1,12 +1,11 @@
 import {useMemo, useState} from 'react';
 import {carPose, edges, names, nodes, routeDistance, type Car} from './simulation';
+import {getCityScene} from './cityModels';
 import {routePolyline} from './routeGeometry';
 import {selectedVehicle, useCity} from './store';
 
 type FilterKind = 'all' | 'slow' | 'rerouted' | 'manual';
 type PathSpan = 'full' | 'remaining';
-
-const VIEW_BOX = '-162 -152 332 326';
 
 const carColor = (car: Car, isManual: boolean, isRerouted: boolean) => {
   if (isManual) return '#58b4ff';
@@ -26,12 +25,25 @@ function remainingPolyline(car: Car): Array<[number, number, number]> {
 }
 
 export default function AllTrajectoriesView({onJumpTo3D}: {onJumpTo3D: (carId: number) => void}) {
+  const mapId = useCity(s => s.mapId);
   const sim = useCity(s => s.sim);
   useCity(s => s.revision);
   const current = useCity(selectedVehicle);
   const [filter, setFilter] = useState<FilterKind>('all');
   const [span, setSpan] = useState<PathSpan>('remaining');
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const {viewBox, underlays} = useMemo(() => {
+    const xs = nodes.map(n => n.x);
+    const zs = nodes.map(n => n.z);
+    const minX = Math.min(...xs) - 20;
+    const minZ = Math.min(...zs) - 20;
+    const maxX = Math.max(...xs) + 20;
+    const maxZ = Math.max(...zs) + 20;
+    return {
+      viewBox: `${minX} ${minZ} ${maxX - minX} ${maxZ - minZ}`,
+      underlays: getCityScene(mapId).underlays,
+    };
+  }, [mapId]);
 
   const reroutedIds = useMemo(() => new Set(sim.rerouteLog.map(r => r.carId)), [sim, sim.reroutes]);
 
@@ -120,7 +132,14 @@ export default function AllTrajectoriesView({onJumpTo3D}: {onJumpTo3D: (carId: n
 
       <div className="all-traj-body">
         <div className="all-traj-canvas-wrap">
-          <svg className="all-traj-svg" viewBox={VIEW_BOX} aria-label="全城车辆规划轨迹总览图">
+          <svg className="all-traj-svg" viewBox={viewBox} aria-label="全城车辆规划轨迹总览图">
+            {underlays.map((u, idx) => (
+              <polygon
+                key={idx}
+                className={u.kind === 'park' ? 'map-underlay-park' : 'map-underlay-water'}
+                points={u.points.map(p => `${p.x},${p.z}`).join(' ')}
+              />
+            ))}
             {edges
               .filter(e => e.from < e.to)
               .map(e => (

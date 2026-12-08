@@ -1,5 +1,8 @@
 import {create} from 'zustand';
-import {Simulation, type Car, type Mode, type Reroute, type Scenario} from './simulation';
+import {Simulation,clearSimulationCaches,type Car,type Mode,type Reroute,type Scenario} from './simulation';
+import {activeHeroNode,activeHeroRoad,activeIncidentRoads,setActiveNetwork} from './network';
+import type {MapId} from './maps/types';
+import {clearRoutePolylineCache} from './routeGeometry';
 import {advanceDayClock, DAY_CYCLE_SECONDS, INITIAL_HOUR, type DaylightMode} from './dayCycle';
 import type {ReplayFrame, ReplaySide} from './pairedSceneReplay';
 
@@ -29,6 +32,7 @@ type VehicleInspection = {
   reroute?: Reroute;
 };
 type State = {
+  mapId: MapId;
   sim: Simulation;
   running: boolean;
   rate: number;
@@ -70,6 +74,7 @@ type State = {
   setRecordingFrame169: (recordingFrame169: boolean) => void;
   setJunctionCardOpen: (open: boolean) => void;
   setActiveDemo: (demo: ActiveDemoInfo | null) => void;
+  setMap: (mapId: MapId) => void;
   focusCamera: (pos: [number, number, number], target: [number, number, number]) => void;
   reset: (scenario: Scenario) => void;
   setMode: (mode: Mode) => void;
@@ -89,9 +94,10 @@ function inspect(sim: Simulation, car: Car, arrived = false, previous?: VehicleI
 // Stable primitive selector: lane rendering updates only when the visible event changes.
 export function roadHighlights(sim: Simulation) {
   const highlights = new Map<string, 'speed' | 'closure'>();
-  if (sim.incident('12-13')) {
-    highlights.set('12-13', 'speed');
-    highlights.set('13-12', 'speed');
+  const [incA, incB] = activeIncidentRoads;
+  if (sim.incident(incA)) {
+    highlights.set(incA, 'speed');
+    highlights.set(incB, 'speed');
   }
   for (const event of sim.activeEvents()) {
     if (highlights.get(event.key) !== 'closure') highlights.set(event.key, event.type);
@@ -100,6 +106,7 @@ export function roadHighlights(sim: Simulation) {
 }
 
 export const useCity = create<State>((set, get) => ({
+  mapId: 'organic',
   sim: new Simulation(), running: true, rate: 1, revision: 0,
   selected: 12, selectedRoad: '12-13', route: [], inspection: null, following: false, replay: null,
   dayElapsed: 0, daylightMode: 'auto', labOpen: false,
@@ -162,6 +169,39 @@ export const useCity = create<State>((set, get) => ({
   setRecordingFrame169: recordingFrame169 => set({recordingFrame169}),
   setJunctionCardOpen: junctionCardOpen => set({junctionCardOpen}),
   setActiveDemo: activeDemo => set({activeDemo}),
+  setMap(mapId) {
+    const old = get();
+    setActiveNetwork(mapId);
+    clearRoutePolylineCache();
+    clearSimulationCaches();
+    const prev = old.sim;
+    const sim = new Simulation(prev.scenario, prev.mode, prev.initialSeed, prev.routing);
+    sim.junctionMode = prev.junctionMode;
+    sim.junctionFollowing = prev.junctionFollowing;
+    sim.turnFairness = prev.turnFairness;
+    sim.exitReservation = prev.exitReservation;
+    sim.adaptiveRule = prev.adaptiveRule;
+    sim.followingModel = prev.followingModel;
+    sim.tidalDemand = prev.tidalDemand;
+    set({
+      mapId,
+      sim,
+      selected: activeHeroNode,
+      selectedRoad: activeHeroRoad,
+      route: [],
+      inspection: null,
+      following: false,
+      replay: null,
+      spawnMode: false,
+      spawnStart: null,
+      junctionCardOpen: false,
+      activeDemo: null,
+      dayElapsed: 0,
+      daylightMode: 'auto',
+      timelapse: false,
+      revision: old.revision + 1,
+    });
+  },
   focusCamera: (pos, target) => set(s => ({
     cameraTargetRequest: {pos, target, nonce: (s.cameraTargetRequest?.nonce ?? 0) + 1},
     autoOrbit: false,

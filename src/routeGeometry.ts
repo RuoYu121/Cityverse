@@ -3,6 +3,10 @@ import {makeCrossing,carPose,type Car} from './simulation';
 
 const polylineCache=new Map<string,Array<[number,number,number]>>();
 
+export function clearRoutePolylineCache(){
+ polylineCache.clear();
+}
+
 /** Follow the same lane offsets and junction curves as the simulated vehicles. */
 export function routePolyline(path:number[]):Array<[number,number,number]>{
  if(path.length<2)return [];

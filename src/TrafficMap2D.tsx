@@ -1,18 +1,12 @@
 import {useMemo, useState} from 'react';
 import {carPose, edges, names, nodes, type Car} from './simulation';
+import {getCityScene} from './cityModels';
 import {entryProgress, lanePoint, stopProgress} from './network';
 import {routePolyline} from './routeGeometry';
 import {roadHighlights, selectedVehicle, useCity} from './store';
 import type {ReplayVehicle} from './pairedSceneReplay';
 
 type Layer = 'traffic' | 'speed' | 'queue';
-const fullMap = [-155, -148, 320, 318];
-const lanes = edges.map(edge => ({
-  ...edge,
-  label: names[edge.from] + ' → ' + names[edge.to],
-  a: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
-  b: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
-}));
 
 function trafficByRoad(cars: Car[] | ReplayVehicle[]) {
   const roads = new Map<string, {count: number; speed: number; queue: number}>();
@@ -29,6 +23,7 @@ function trafficByRoad(cars: Car[] | ReplayVehicle[]) {
 }
 
 export default function TrafficMap2D({start, end}: {start: number; end: number}) {
+  const mapId = useCity(s => s.mapId);
   const sim = useCity(s => s.sim);
   const selected = useCity(s => s.selected);
   const selectedRoad = useCity(s => s.selectedRoad);
@@ -41,8 +36,27 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
   const revision = useCity(s => s.revision);
   const [query, setQuery] = useState('');
   const [layer, setLayer] = useState<Layer>('traffic');
+  const {lanes, fullMap, underlays} = useMemo(() => {
+    const builtLanes = edges.map(edge => ({
+      ...edge,
+      label: names[edge.from] + ' → ' + names[edge.to],
+      a: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
+      b: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
+    }));
+    const xs = nodes.map(n => n.x);
+    const zs = nodes.map(n => n.z);
+    const minX = Math.min(...xs) - 18;
+    const minZ = Math.min(...zs) - 18;
+    const maxX = Math.max(...xs) + 18;
+    const maxZ = Math.max(...zs) + 18;
+    return {
+      lanes: builtLanes,
+      fullMap: [minX, minZ, maxX - minX, maxZ - minZ],
+      underlays: getCityScene(mapId).underlays,
+    };
+  }, [mapId]);
   const roadFilter = query.trim().toLowerCase();
-  const matchingLanes = useMemo(() => lanes.filter(lane => !roadFilter || lane.label.includes(roadFilter) || lane.key.includes(roadFilter)), [roadFilter]);
+  const matchingLanes = useMemo(() => lanes.filter(lane => !roadFilter || lane.label.includes(roadFilter) || lane.key.includes(roadFilter)), [lanes, roadFilter]);
   const activeRoad = lanes.find(lane => lane.key === selectedRoad);
   const roadTraffic = useMemo(() => trafficByRoad(replay?.vehicles ?? sim.cars), [sim, revision, replay]);
   const stats = roadTraffic.get(selectedRoad);
@@ -76,6 +90,13 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
       </select></label>
     </div>
     <svg className="traffic-map-svg" viewBox={viewBox.join(' ')} aria-hidden="true">
+      {underlays.map((u, idx) => (
+        <polygon
+          key={idx}
+          className={u.kind === 'park' ? 'map-underlay-park' : 'map-underlay-water'}
+          points={u.points.map(p => `${p.x},${p.z}`).join(' ')}
+        />
+      ))}
       {lanes.filter(lane => lane.from < lane.to).map(lane => <line className="map-road-bed" key={lane.key}
         x1={nodes[lane.from].x} y1={nodes[lane.from].z} x2={nodes[lane.to].x} y2={nodes[lane.to].z}/>)}
       {lanes.map(lane => {

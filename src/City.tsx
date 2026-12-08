@@ -49,15 +49,16 @@ import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {RoundedBoxGeometry} from 'three-stdlib';
 import type {OrbitControls as OrbitControlsType} from 'three-stdlib';
+import type {Surface} from './cityLayout';
 import {
-  citySurfaces,
-  districtModels,
+  getCityScene,
   signalHeadPosition,
   type Kind,
   type Part,
 } from './cityModels';
 import {dayAtmosphere, dayState, sunDirection, type DaylightMode} from './dayCycle';
-import {junctionRadii, names} from './network';
+import type {CameraPreset, CameraPresetSpec, CitySceneData, MapId} from './maps/types';
+import {CITY_HALF_EXTENT, junctionRadii, names} from './network';
 import Ocean from './Ocean';
 import {
   createAsphaltTexture,
@@ -70,7 +71,7 @@ import {carPose, edges, entryProgress, lanePoint, nodes, stopProgress} from './s
 import {roadHighlights, selectedVehicle, useCity} from './store';
 import {createVehicleGeometrySet, type VehicleClass} from './vehicleGeometries';
 
-type ViewPreset = 'perspective' | 'overview' | 'top' | 'closeup';
+type ViewPreset = CameraPreset;
 
 const VEHICLE_CLASSES: VehicleClass[] = ['sedan', 'suv', 'van', 'bus'];
 const CLASS_LABELS: Record<VehicleClass, string> = {
@@ -85,11 +86,10 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t))
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-const roadLanes = edges.map(edge => ({
-  ...edge,
-  start: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
-  end: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
-}));
+type RoadLaneItem = (typeof edges)[number] & {
+  start: {x: number; z: number};
+  end: {x: number; z: number};
+};
 
 const SKY_VERTEX = /* glsl */ `
   varying vec3 vWorldDir;
@@ -394,9 +394,9 @@ const StaticBatch = memo(function StaticBatch({
   );
 });
 
-const SurfaceBatch = memo(function SurfaceBatch({kind}: {kind: (typeof citySurfaces)[number]['kind']}) {
+const SurfaceBatch = memo(function SurfaceBatch({kind, surfaces}: {kind: Surface['kind']; surfaces: Surface[]}) {
   const geometry = useMemo(() => {
-    const pieces = citySurfaces
+    const pieces = surfaces
       .filter(s => s.kind === kind)
       .map(s => {
         const shape = new ThreeShape(s.points.map(p => new Vector2(p.x, -p.z)));
@@ -414,11 +414,20 @@ const SurfaceBatch = memo(function SurfaceBatch({kind}: {kind: (typeof citySurfa
         g.setAttribute('color', new Float32BufferAttribute(colors, 3));
         return g;
       });
+    if (!pieces.length) return null;
     const merged = mergeGeometries(pieces)!;
     pieces.forEach(g => g.dispose());
     return merged;
-  }, [kind]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  }, [kind, surfaces]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+  if (!geometry) return null;
+  if (kind === 'water') {
+    return (
+      <mesh geometry={geometry} receiveShadow>
+        <meshPhysicalMaterial vertexColors roughness={0.14} metalness={0.12} clearcoat={0.72} clearcoatRoughness={0.08} />
+      </mesh>
+    );
+  }
   return (
     <mesh geometry={geometry} receiveShadow castShadow={kind === 'terrain'}>
       <meshStandardMaterial vertexColors roughness={kind === 'grass' ? 0.94 : 0.88} metalness={0.03} />
@@ -426,7 +435,7 @@ const SurfaceBatch = memo(function SurfaceBatch({kind}: {kind: (typeof citySurfa
   );
 });
 
-const Town = memo(function Town({reducedMotion}: {reducedMotion: boolean}) {
+const Town = memo(function Town({scene, reducedMotion}: {scene: CitySceneData; reducedMotion: boolean}) {
   const gl = useThree(s => s.gl);
   const textures = useMemo(() => {
     const aniso = Math.min(8, gl.capabilities.getMaxAnisotropy());
@@ -450,26 +459,26 @@ const Town = memo(function Town({reducedMotion}: {reducedMotion: boolean}) {
 
   return (
     <>
-      {(['terrain', 'paving', 'grass'] as const).map(k => (
-        <SurfaceBatch key={k} kind={k} />
+      {(['terrain', 'paving', 'grass', 'water'] as const).map(k => (
+        <SurfaceBatch key={k} kind={k} surfaces={scene.citySurfaces} />
       ))}
-      {(Object.keys(districtModels) as Kind[])
-        .filter(k => districtModels[k].length)
+      {(Object.keys(scene.districtModels) as Kind[])
+        .filter(k => scene.districtModels[k].length)
         .map(k => (
           <StaticBatch
             key={k}
             kind={k}
-            parts={districtModels[k]}
+            parts={scene.districtModels[k]}
             textures={textures}
             reducedMotion={reducedMotion}
           />
         ))}
-      <StreetLightPools />
+      <StreetLightPools lamps={scene.districtModels.lamp} />
     </>
   );
 });
 
-function StreetLightPools() {
+function StreetLightPools({lamps}: {lamps: Part[]}) {
   const ref = useRef<InstancedMesh>(null);
   const material = useRef<MeshBasicMaterial>(null);
   const texture = useMemo(() => {
@@ -488,8 +497,9 @@ function StreetLightPools() {
   }, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
+    if (!lamps.length || !ref.current) return;
     const dummy = new Object3D();
-    districtModels.lamp.forEach((p, i) => {
+    lamps.forEach((p, i) => {
       dummy.position.set(p.p[0], 0.44, p.p[2]);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
       dummy.scale.set(8.2, 8.2, 1);
@@ -498,8 +508,9 @@ function StreetLightPools() {
     });
     ref.current!.instanceMatrix.needsUpdate = true;
     ref.current!.computeBoundingSphere();
-  }, []);
+  }, [lamps]);
   useFrame(() => {
+    if (!ref.current || !material.current) return;
     const state = useCity.getState();
     const day = dayState(state.dayElapsed, state.daylightMode);
     const night =
@@ -508,11 +519,12 @@ function StreetLightPools() {
         : state.daylightMode === 'day'
           ? 0
           : dayAtmosphere(day.hour).nightLights;
-    ref.current!.visible = night > 0.02;
-    material.current!.opacity = night * 0.36;
+    ref.current.visible = night > 0.02;
+    material.current.opacity = night * 0.36;
   });
+  if (!lamps.length) return null;
   return (
-    <instancedMesh name="streetlight-pools" ref={ref} args={[undefined, undefined, districtModels.lamp.length]} visible={false}>
+    <instancedMesh name="streetlight-pools" ref={ref} args={[undefined, undefined, lamps.length]} visible={false}>
       <planeGeometry />
       <meshBasicMaterial
         ref={material}
@@ -689,12 +701,12 @@ const Lighting = memo(function Lighting({
         intensity={2.4}
         color="#fff3dc"
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-240}
-        shadow-camera-right={240}
-        shadow-camera-top={240}
-        shadow-camera-bottom={-240}
+        shadow-camera-left={-290}
+        shadow-camera-right={290}
+        shadow-camera-top={290}
+        shadow-camera-bottom={-290}
         shadow-camera-near={10}
-        shadow-camera-far={680}
+        shadow-camera-far={780}
         shadow-bias={-0.0003}
         shadow-normalBias={0.09}
       />
@@ -842,7 +854,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     van: [],
     bus: [],
   });
-  const trafficBounds = useMemo(() => new Sphere(new Vector3(), 250), []);
+  const trafficBounds = useMemo(() => new Sphere(new Vector3(), 360), []);
   const headlightTex = useMemo(() => createHeadlightBeamTexture(), []);
   const coneGeo = useMemo(() => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
   useEffect(
@@ -1150,7 +1162,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                 event.stopPropagation();
                 useCity.getState().selectVehicle(id);
               }}
-              args={[undefined, undefined, 260]}
+              args={[undefined, undefined, 310]}
               frustumCulled={false}
             >
               <meshPhysicalMaterial roughness={0.22} metalness={0.34} clearcoat={0.88} clearcoatRoughness={0.1} />
@@ -1162,7 +1174,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                     cabinRefs.current[cls] = el;
                   }}
                   geometry={spec.cabinGeo}
-                  args={[undefined, undefined, 260]}
+                  args={[undefined, undefined, 310]}
                   frustumCulled={false}
                 >
                   <meshPhysicalMaterial roughness={0.12} metalness={0.5} clearcoat={0.92} />
@@ -1173,7 +1185,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                       accentRefs.current[cls] = el;
                     }}
                     geometry={spec.accentGeo}
-                    args={[undefined, undefined, 260]}
+                    args={[undefined, undefined, 310]}
                     frustumCulled={false}
                   >
                     <meshStandardMaterial roughness={0.38} metalness={0.4} />
@@ -1658,7 +1670,7 @@ const JunctionMarkers = memo(function JunctionMarkers() {
   );
 });
 
-const RoadHitTargets = memo(function RoadHitTargets() {
+const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: RoadLaneItem[]}) {
   return (
     <>
       {roadLanes.map(({key, start, end, dx, dz}) => (
@@ -1680,7 +1692,7 @@ const RoadHitTargets = memo(function RoadHitTargets() {
   );
 });
 
-function RoadHighlights() {
+function RoadHighlights({roadLanes}: {roadLanes: RoadLaneItem[]}) {
   const selected = useCity(s => s.selectedRoad);
   const replayEvents = useCity(s => s.replay?.frame.events);
   const signature = useCity(s => (s.replay ? '' : roadHighlights(s.sim)));
@@ -1776,7 +1788,7 @@ function RoadHighlights() {
   );
 }
 
-function HeatmapOverlay3D() {
+function HeatmapOverlay3D({roadLanes}: {roadLanes: RoadLaneItem[]}) {
   const enabled = useCity(s => s.heatmap3D);
   const ref = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
@@ -1887,18 +1899,15 @@ function NavigationRoute({reducedMotion}: {reducedMotion: boolean}) {
   );
 }
 
-const PRESET_VIEWS: Record<ViewPreset, {pos: [number, number, number]; target: [number, number, number]; fitBase: number}> = {
-  perspective: {pos: [162, 122, 176], target: [4, 6, 4], fitBase: 1.05},
-  overview: {pos: [250, 220, 260], target: [10, 0, 12], fitBase: 1.18},
-  top: {pos: [10, 355, 22], target: [10, 0, 14], fitBase: 1.18},
-  closeup: {pos: [76, 42, 88], target: [0, 6, 0], fitBase: 1.0},
-};
-
 function CameraRig({
   viewRequest,
+  presets,
+  mapId,
   reducedMotion,
 }: {
   viewRequest: {preset: ViewPreset; nonce: number};
+  presets: Record<CameraPreset, CameraPresetSpec>;
+  mapId: MapId;
   reducedMotion: boolean;
 }) {
   const controls = useRef<OrbitControlsType>(null);
@@ -1956,7 +1965,7 @@ function CameraRig({
   };
 
   useEffect(() => {
-    const cfg = PRESET_VIEWS[viewRequest.preset];
+    const cfg = presets[viewRequest.preset];
     const aspect = size.width / Math.max(1, size.height);
     const fit = Math.max(1, cfg.fitBase / aspect);
     triggerFly(
@@ -1964,7 +1973,7 @@ function CameraRig({
       new Vector3(...cfg.target),
       viewRequest.nonce === 0 || reducedMotion,
     );
-  }, [viewRequest.preset, viewRequest.nonce, camera, size.width, size.height, reducedMotion, invalidate]);
+  }, [viewRequest.preset, viewRequest.nonce, presets, mapId, camera, size.width, size.height, reducedMotion, invalidate]);
 
   useEffect(() => {
     if (!cameraTargetRequest) return;
@@ -2005,8 +2014,9 @@ function CameraRig({
       }
     }
 
-    orbit.target.x = Math.max(-165, Math.min(165, orbit.target.x));
-    orbit.target.z = Math.max(-165, Math.min(165, orbit.target.z));
+    const bound = Math.max(165, CITY_HALF_EXTENT - 20);
+    orbit.target.x = Math.max(-bound, Math.min(bound, orbit.target.x));
+    orbit.target.z = Math.max(-bound, Math.min(bound, orbit.target.z));
     orbit.target.y = Math.max(0, Math.min(35, orbit.target.y));
     if (camera.position.y < 14) camera.position.y = 14;
 
@@ -2018,7 +2028,7 @@ function CameraRig({
       ref={controls}
       makeDefault
       minDistance={38}
-      maxDistance={480}
+      maxDistance={mapId === 'tianhe' ? 680 : 480}
       minPolarAngle={0.08}
       maxPolarAngle={Math.PI * 0.43}
       autoRotate={autoOrbit && !reducedMotion && !following}
@@ -2050,6 +2060,7 @@ function CityClock() {
 }
 
 const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotion: boolean}) {
+  const mapId = useCity(s => s.mapId);
   const mode = useCity(s => s.daylightMode);
   const autoOrbit = useCity(s => s.autoOrbit);
   const timelapse = useCity(s => s.timelapse);
@@ -2059,11 +2070,25 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
   const activeDemo = useCity(s => s.activeDemo);
   const hour = useCity(s => dayState(s.dayElapsed, s.daylightMode).hour);
   const metrics = useCity(s => s.replay?.frame.metrics ?? s.sim.history.at(-1));
+  const scene = useMemo(() => getCityScene(mapId), [mapId]);
+  const roadLanes = useMemo<RoadLaneItem[]>(
+    () =>
+      edges.map(edge => ({
+        ...edge,
+        start: lanePoint(edge.from, edge.to, entryProgress(edge.from, edge.to)),
+        end: lanePoint(edge.from, edge.to, stopProgress(edge.from, edge.to)),
+      })),
+    [mapId],
+  );
 
   const [viewRequest, setViewRequest] = useState<{preset: ViewPreset; nonce: number}>({
     preset: 'perspective',
     nonce: 0,
   });
+
+  useEffect(() => {
+    setViewRequest({preset: 'perspective', nonce: 0});
+  }, [mapId]);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -2175,16 +2200,16 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
 
         <div className="city-toolbar-buttons">
           <button className={viewRequest.preset === 'perspective' ? 'active' : ''} onClick={() => flyTo('perspective')}>
-            默认视角
+            {scene.presetLabels.perspective}
           </button>
           <button className={viewRequest.preset === 'overview' ? 'active' : ''} onClick={() => flyTo('overview')}>
-            全岛鸟瞰
+            {scene.presetLabels.overview}
           </button>
           <button className={viewRequest.preset === 'top' ? 'active' : ''} onClick={() => flyTo('top')}>
-            俯视路网
+            {scene.presetLabels.top}
           </button>
           <button className={viewRequest.preset === 'closeup' ? 'active' : ''} onClick={() => flyTo('closeup')}>
-            街区近景
+            {scene.presetLabels.closeup}
           </button>
           <button
             className={autoOrbit ? 'active' : ''}
@@ -2275,7 +2300,7 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         key={String(lowQuality)}
         frameloop="demand"
         shadows={!lowQuality}
-        camera={{position: [162, 122, 176], fov: 44, near: 0.5, far: 1850}}
+        camera={{position: scene.cameraPresets.perspective.pos, fov: 44, near: 0.5, far: 2100}}
         dpr={lowQuality ? 1 : [1, 2]}
         gl={{
           antialias: true,
@@ -2289,19 +2314,19 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         }}
       >
         <color attach="background" args={['#1d3a4d']} />
-        <fog attach="fog" args={['#7ab3c4', 650, 1420]} />
+        <fog attach="fog" args={['#7ab3c4', 650, 1480]} />
         <SkyDome reducedMotion={reducedMotion} />
         <Lighting lowQuality={lowQuality} reducedMotion={reducedMotion} />
-        <Ocean reducedMotion={reducedMotion} />
-        <Town reducedMotion={reducedMotion} />
-        <Traffic lowQuality={lowQuality} reducedMotion={reducedMotion} />
-        <HeatmapOverlay3D />
-        <JunctionMarkers />
-        <RoadHitTargets />
-        <RoadHighlights />
+        <Ocean key={`ocean-${mapId}`} reducedMotion={reducedMotion} />
+        <Town key={`town-${mapId}`} scene={scene} reducedMotion={reducedMotion} />
+        <Traffic key={`traffic-${mapId}`} lowQuality={lowQuality} reducedMotion={reducedMotion} />
+        <HeatmapOverlay3D key={`heat-${mapId}`} roadLanes={roadLanes} />
+        <JunctionMarkers key={`junc-${mapId}`} />
+        <RoadHitTargets key={`hit-${mapId}`} roadLanes={roadLanes} />
+        <RoadHighlights key={`hl-${mapId}`} roadLanes={roadLanes} />
         <NavigationRoute reducedMotion={reducedMotion} />
         <SelectedVehicleVisuals reducedMotion={reducedMotion} />
-        <CameraRig viewRequest={viewRequest} reducedMotion={reducedMotion} />
+        <CameraRig viewRequest={viewRequest} presets={scene.cameraPresets} mapId={mapId} reducedMotion={reducedMotion} />
         <PostProcessing lowQuality={lowQuality} />
       </Canvas>
     </div>

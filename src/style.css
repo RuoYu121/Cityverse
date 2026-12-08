@@ -1159,3 +1159,54 @@ details[open] > *:not(summary) {
     grid-template-columns: 1fr;
   }
 }
+
+.map-underlay-park {
+  fill: rgba(54, 128, 92, 0.28);
+  stroke: rgba(102, 186, 138, 0.42);
+  stroke-width: 1.2;
+}
+.map-underlay-water {
+  fill: rgba(42, 148, 178, 0.34);
+  stroke: rgba(88, 198, 224, 0.46);
+  stroke-width: 1;
+}
+.heading-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.map-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(12, 26, 42, 0.62);
+  border: 1px solid rgba(116, 208, 224, 0.22);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+}
+.map-switcher button {
+  padding: 7px 13px;
+  font-size: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #93b4c6;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.map-switcher button:hover {
+  color: #e4f4f8;
+}
+.map-switcher button.active {
+  background: rgba(56, 217, 192, 0.22);
+  color: #c2fbf0;
+  box-shadow: inset 0 0 0 1px rgba(56, 217, 192, 0.4);
+}
+@media (max-width: 760px) {
+  .heading-actions {
+    align-items: flex-start;
+  }
+}

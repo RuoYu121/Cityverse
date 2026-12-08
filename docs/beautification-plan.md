@@ -201,3 +201,12 @@
 - [x] **Git 阶段保存**：提交 Phase 1–6 里程碑快照并同步 `.git` 至 `10.40.12.22`
 
 > **Git 提交规范**：后续每个新增阶段完成后，必须执行一次独立的 `git commit` 保存阶段快照，并同步更新后的 `.git` 与文档至 `10.40.12.22`（`D:\Cityverse`）。
+
+### Phase 7：广州天河中心区（珠江新城 / 珠江公园）新地图与多地图切换（已完成）
+- [x] 新建 `src/maps/types.ts` 与 `src/maps/tianheNetwork.ts`：构建 64 路口、104 条双向道路（208 条有向边）的天河中心区路网（猎德大道快速路、金穗路、花城大道、马场路、临江大道等）
+- [x] 改造 `src/network.ts`、`src/store.ts`、`src/simulation.ts`、`src/routeGeometry.ts`：支持运行期无刷新切换 `tianhe` / `organic` 地图、清理几何缓存并动态绑定焦点路口与事发路段
+- [x] 新建 `src/maps/tianheModels.ts`：精雕珠江公园（快绿湖、湖心岛、跨湖拱桥、抱珠楼、积石飞泉、惜荫亭、同乐园）、猎德涌九桥水系、广发证券大厦、天河领展广场、广粤天地、马会家居与地铁 5 号线潭村站标识、猎德牌坊/梁氏宗祠及临江滨水防洪堤岸
+- [x] 升级 `src/Ocean.tsx` 与 `src/City.tsx`：在天河地图模式南岸渲染珠江水系、珠江夜游游船与对岸广州塔远景剪影，支持水体高光材质与动态视角预设
+- [x] 更新 `src/TrafficMap2D.tsx`、`src/AllTrajectoriesView.tsx`、`src/demoScenePresets.ts`、`src/roadNarrator.ts`、`src/App.tsx`、`src/main.tsx`：实现全图联动、绿地水系底图叠加及顶部「广州天河中心区 / 经典滨海岛城」一键切换
+- [x] 新增 `src/tianheMap.test.ts` 并通过 `10.40.12.22` 生产构建（4.05s）、16 个测试文件 136 项单测与全场景浏览器验收
+- [x] **Git 阶段保存**：提交 Phase 7 里程碑快照并同步 `.git` 至 `10.40.12.22`

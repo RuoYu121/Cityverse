@@ -3,7 +3,7 @@
 // removed by deleting this file, RoadNarrator.tsx and its single mount in App.tsx.
 import {activeEvent} from './trafficEvents';
 import {clockHourAt,formatDayTime} from './dayCycle';
-import {names,nodes,road} from './network';
+import {activeIncidentLabel,names,nodes,road} from './network';
 import type {Simulation} from './simulation';
 
 export const NARRATOR_INTERVAL=30;
@@ -27,7 +27,7 @@ export function describeTraffic(sim:Simulation):string[]{
         :`路段 ${roadName(e.key)} 限速至 ${e.speed} km/h，通行能力下降。`);
     }
   }
-  if(sim.incidentOverride)lines.push('中央东路预警限流生效中，请留意入口排队。');
+  if(sim.incidentOverride)lines.push(`${activeIncidentLabel}预警限流生效中，请留意入口排队。`);
   if(sim.backpressureHolds>0)lines.push(`发车背压已暂缓 ${sim.backpressureHolds} 次出行需求：路网接近承载上限，新需求正在入口排队等待空位。`);
   if(m.pending>0&&sim.backpressureHolds===0)lines.push(`另有 ${m.pending} 辆车在入口等待放行。`);
   const reroute=sim.rerouteLog[0];

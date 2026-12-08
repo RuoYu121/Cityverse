@@ -8,10 +8,11 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
   ShaderMaterial,
   Vector3,
 } from 'three';
-import {terrainOutline} from './cityLayout';
+import {getCityScene} from './cityModels';
 import {dayAtmosphere, dayState, sunDirection} from './dayCycle';
 import {createCoastDistanceTexture} from './proceduralTextures';
 import {useCity} from './store';
@@ -19,7 +20,7 @@ import {useCity} from './store';
 const SEA_LEVEL = -1.2;
 const SEA_SIZE = 24000;
 const FOLLOW_STEP = 128;
-const COAST_EXTENT = 260;
+const COAST_EXTENT = 280;
 
 const OCEAN_VERTEX = /* glsl */ `
   varying vec3 vWorldPos;
@@ -331,10 +332,114 @@ function CoastalLighthouse({reducedMotion}: {reducedMotion: boolean}) {
   );
 }
 
+function PearlRiverCruises({reducedMotion}: {reducedMotion: boolean}) {
+  const refs = useRef<Array<Group | null>>([]);
+  const simTimeRef = useRef(0);
+  const cruises = useMemo(
+    () => [
+      {z: 236, speed: 6.8, phase: -140, dir: 1, scale: 1.35},
+      {z: 262, speed: 5.2, phase: 110, dir: -1, scale: 1.15},
+      {z: 288, speed: 6.1, phase: -40, dir: 1, scale: 1.5},
+    ],
+    [],
+  );
+
+  useFrame((_, delta) => {
+    const state = useCity.getState();
+    if (state.running && !reducedMotion) {
+      simTimeRef.current += Math.min(delta, 0.05);
+    }
+    const t = simTimeRef.current;
+    cruises.forEach((b, i) => {
+      const g = refs.current[i];
+      if (!g) return;
+      const span = 560;
+      const raw = (b.phase + t * b.speed * b.dir + span * 1.5) % span;
+      const x = raw - span * 0.5;
+      const bob = reducedMotion ? 0 : Math.sin(t * 1.9 + i * 1.4) * 0.1;
+      g.position.set(x, SEA_LEVEL + 0.18 + bob, b.z);
+      g.rotation.set(0, b.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+    });
+  });
+
+  return (
+    <group name="pearl-river-cruises">
+      {cruises.map((b, i) => (
+        <group key={i} ref={el => { refs.current[i] = el; }} scale={b.scale}>
+          <mesh position={[0, 0.35, 0]} castShadow>
+            <boxGeometry args={[2.1, 0.7, 7.6]} />
+            <meshStandardMaterial color="#edf3f7" roughness={0.35} />
+          </mesh>
+          <mesh position={[0, 0.95, 0]}>
+            <boxGeometry args={[1.65, 0.55, 5.2]} />
+            <meshStandardMaterial color="#274254" roughness={0.25} metalness={0.3} />
+          </mesh>
+          <mesh position={[0, 1.0, 0]}>
+            <boxGeometry args={[1.7, 0.24, 4.6]} />
+            <meshBasicMaterial color={[1.5, 1.25, 0.72]} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 1.45, -0.4]}>
+            <boxGeometry args={[1.4, 0.35, 2.8]} />
+            <meshBasicMaterial color={[0.45, 1.45, 1.65]} toneMapped={false} />
+          </mesh>
+          <mesh position={[0, -0.08, -5.8]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[1.6, 5.4]} />
+            <meshBasicMaterial color="#9cdbe3" transparent opacity={0.24} depthWrite={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function CantonTowerDistant() {
+  const spireRef = useRef<Mesh>(null);
+  useFrame(() => {
+    const state = useCity.getState();
+    const day = dayState(state.dayElapsed, state.daylightMode);
+    const nightWeight =
+      state.daylightMode === 'night' ? 1 : state.daylightMode === 'day' ? 0 : dayAtmosphere(day.hour).nightLights;
+    if (spireRef.current) {
+      const m = spireRef.current.material as MeshBasicMaterial;
+      const g = 0.55 + nightWeight * 1.45;
+      m.color.setRGB(g * 0.7, g * 1.15, g * 1.35);
+    }
+  });
+  return (
+    <group name="canton-tower-distant" position={[-28, SEA_LEVEL + 0.5, 430]}>
+      {/* South Pearl River bank promenade */}
+      <mesh position={[0, 0.4, 14]} receiveShadow>
+        <boxGeometry args={[1200, 1.6, 120]} />
+        <meshStandardMaterial color="#2b3d46" roughness={0.95} />
+      </mesh>
+      {/* Stylized Canton Tower hyperboloid core & spire across Pearl River */}
+      <mesh position={[0, 34, 0]}>
+        <cylinderGeometry args={[4.4, 9.2, 68, 16, 1, true]} />
+        <meshStandardMaterial color="#8fb5c4" metalness={0.5} roughness={0.35} side={DoubleSide} />
+      </mesh>
+      <mesh position={[0, 78, 0]}>
+        <cylinderGeometry args={[6.4, 4.4, 24, 16, 1, true]} />
+        <meshStandardMaterial color="#a6cad6" metalness={0.45} roughness={0.32} side={DoubleSide} />
+      </mesh>
+      <mesh ref={spireRef} position={[0, 108, 0]}>
+        <cylinderGeometry args={[0.35, 1.4, 40, 10]} />
+        <meshBasicMaterial color={[0.9, 1.45, 1.7]} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 130, 0]}>
+        <sphereGeometry args={[0.95, 10, 10]} />
+        <meshBasicMaterial color={[1.8, 0.55, 0.72]} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
+  const mapId = useCity(s => s.mapId);
   const ref = useRef<Mesh>(null);
+  const groundRef = useRef<Mesh>(null);
   const {invalidate} = useThree();
-  const coastMap = useMemo(() => createCoastDistanceTexture(terrainOutline, COAST_EXTENT, 256), []);
+  const coastOutline = useMemo(() => getCityScene(mapId).terrainOutline, [mapId]);
+  const coastMap = useMemo(() => createCoastDistanceTexture(coastOutline, COAST_EXTENT, 256), [coastOutline]);
   useEffect(() => () => coastMap.dispose(), [coastMap]);
 
   const palette = useMemo(
@@ -420,6 +525,11 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       .lerp(palette.sunDay, day.daylight)
       .lerp(palette.sunDusk, atm.golden * 0.8);
     uniforms.uSunColor.value.lerp(palette.tmpA, alpha);
+
+    if (groundRef.current) {
+      const m = groundRef.current.material as MeshStandardMaterial;
+      m.color.set('#384a4d').lerp(palette.tmpB.set('#5e6f68'), day.daylight);
+    }
   });
 
   return (
@@ -439,8 +549,22 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
           uniforms={uniforms}
         />
       </mesh>
-      <CoastalBoats reducedMotion={reducedMotion} />
-      <CoastalLighthouse reducedMotion={reducedMotion} />
+      {mapId === 'tianhe' ? (
+        <>
+          {/* Northern / Western / Eastern urban plain behind Linjiang Ave (z <= 205), keeping South open as Pearl River */}
+          <mesh ref={groundRef} position={[0, SEA_LEVEL + 0.08, -1100]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow frustumCulled={false}>
+            <planeGeometry args={[6000, 2610]} />
+            <meshStandardMaterial color="#586962" roughness={0.95} metalness={0.02} />
+          </mesh>
+          <PearlRiverCruises reducedMotion={reducedMotion} />
+          <CantonTowerDistant />
+        </>
+      ) : (
+        <>
+          <CoastalBoats reducedMotion={reducedMotion} />
+          <CoastalLighthouse reducedMotion={reducedMotion} />
+        </>
+      )}
     </>
   );
 });
