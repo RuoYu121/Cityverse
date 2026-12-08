@@ -1210,3 +1210,8 @@ details[open] > *:not(summary) {
     align-items: flex-start;
   }
 }
+
+.map-road-bed.is-express {
+  stroke: rgba(227, 178, 90, 0.36);
+  stroke-width: 11px;
+}

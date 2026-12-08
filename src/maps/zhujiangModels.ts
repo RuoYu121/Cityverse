@@ -1,11 +1,13 @@
 import {computeParcels, type Surface} from '../cityLayout';
 import type {Kind, Part} from '../cityModels';
-import {pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
+import {centroid, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
 import type {Point} from '../network';
 import {
-  HUACHENG_NORTH_POLY,
-  HUACHENG_POOLS,
-  HUACHENG_SOUTH_POLY,
+  HUACHENG_AXIS_NORTH_WORLD,
+  HUACHENG_AXIS_SOUTH_WORLD,
+  HUACHENG_LAWNS_WORLD,
+  HUACHENG_POOLS_WORLD,
+  ROUNDABOUT_CENTER_WORLD,
   zhujiangDefinition,
 } from './zhujiangNetwork';
 import type {CitySceneData} from './types';
@@ -94,10 +96,10 @@ export function buildZhujiangScene(): CitySceneData {
   };
 
   const terrainOutline: Point[] = [
-    {x: -278, z: -208},
-    {x: 276, z: -208},
-    {x: 276, z: 208},
-    {x: -278, z: 208},
+    {x: -294, z: -206},
+    {x: 292, z: -206},
+    {x: 292, z: 204},
+    {x: -294, z: 204},
   ];
   const citySurfaces: Surface[] = [
     {points: terrainOutline, top: -0.06, depth: 1.5, color: '#2b3d44', kind: 'terrain'},
@@ -151,13 +153,13 @@ export function buildZhujiangScene(): CitySceneData {
     add(kind, (a.x + b.x) / 2, y, (a.z + b.z) / 2, width, height, length, color, Math.atan2(b.x - a.x, b.z - a.z));
   };
 
-  // High-sincerity branched urban maquette tree (multi-branch trunk + 7-lobe organic foliage crown + stone grate)
+  // Branched multi-lobe botanical tree
   const tree = (x: number, z: number, size = 1, variant = 0, withGrate = false) => {
-    if (withGrate) stone(x, 0.66, z, 2.1, 0.14, 2.1, '#a9afa8');
+    if (withGrate) stone(x, 0.66, z, 2.0, 0.14, 2.0, '#a9afa8');
     const tones = ['#3d7a58', '#4f8b63', '#5c946b', '#47846c', '#b89658'];
     const crownColor = variant % 7 === 0 ? tones[4] : tones[Math.abs(variant) % 4];
-    const trunkH = 3.2 * size;
-    const crownScale = 3.1 * size;
+    const trunkH = 3.1 * size;
+    const crownScale = 3.0 * size;
     add('treeTrunk', x, 0.65 + trunkH * 0.45, z, trunkH, trunkH, trunkH, '#614d3d', variant * 0.9);
     add(
       'treeCrown',
@@ -175,10 +177,6 @@ export function buildZhujiangScene(): CitySceneData {
   const planter = (x: number, z: number, w = 2.8, d = 2.8) => {
     stone(x, 0.78, z, w, 0.5, d, C.edge);
     box(x, 1.06, z, w - 0.35, 0.1, d - 0.35, '#435f4e');
-  };
-  const bench = (x: number, z: number, ry = 0) => {
-    stone(x, 0.88, z, 3.0, 0.42, 0.7, C.wood, ry);
-    box(x, 1.32, z + 0.24, 3.0, 0.52, 0.12, C.wood, ry);
   };
   const lamp = (x: number, z: number, ry = 0, twin = false) => {
     const h = twin ? 6.8 : 5.4;
@@ -213,7 +211,7 @@ export function buildZhujiangScene(): CitySceneData {
       netEdges.every(e => segmentDistance(corners[i], corners[(i + 1) % 4], netNodes[e.from], netNodes[e.to]) > minClear),
     );
 
-  // Reusable architectural tower primitives
+  // Reusable architectural building blocks
   function podium(x: number, z: number, w: number, d: number, h = 4.4) {
     stone(x, 0.9, z, w + 0.5, 0.65, d + 0.5, C.plinth);
     stone(x, 1.2 + h / 2, z, w, h, d, C.champagne);
@@ -241,22 +239,14 @@ export function buildZhujiangScene(): CitySceneData {
     else chamferGlass(x, base + h / 2, z, w, h, d, tint);
 
     for (let yy = base + 3.8; yy < base + h; yy += 3.8) {
-      if (style === 'cylinder') {
-        add('cylinder', x, yy, z, w * 0.515, 0.16, d * 0.515, C.champagne);
-      } else {
-        box(x, yy, z, w * 0.94, 0.16, d * 0.94, C.champagne);
-      }
+      if (style === 'cylinder') add('cylinder', x, yy, z, w * 0.515, 0.16, d * 0.515, C.champagne);
+      else box(x, yy, z, w * 0.94, 0.16, d * 0.94, C.champagne);
       if (Math.round(yy) % 7 === 0) {
-        for (const s of [-1, 1]) {
-          glow(x, yy + 1.1, z + s * (d * 0.49), w * 0.42, 1.1, 0.06, '#f6d89f');
-        }
+        for (const s of [-1, 1]) glow(x, yy + 1.1, z + s * (d * 0.49), w * 0.42, 1.1, 0.06, '#f6d89f');
       } else if (Math.round(yy) % 11 === 0) {
-        for (const s of [-1, 1]) {
-          glowCool(x + s * (w * 0.49), yy + 1.1, z, 0.06, 1.1, d * 0.42, '#cdeeff');
-        }
+        for (const s of [-1, 1]) glowCool(x + s * (w * 0.49), yy + 1.1, z, 0.06, 1.1, d * 0.42, '#cdeeff');
       }
     }
-
     if (style !== 'cylinder') {
       for (const dx of [-w * 0.25, w * 0.25]) {
         box(x + dx, base + h / 2, z + d / 2 + 0.06, 0.22, h, 0.22, C.light);
@@ -289,7 +279,7 @@ export function buildZhujiangScene(): CitySceneData {
     roofGarden(x, z, h + 1.58, w * 0.78, d * 0.78);
   }
 
-  // Hero 1: 广州国际金融中心 西塔 IFC (Reuleaux curved triangle + diagrid lattice tapering to 118m)
+  // Hero 1: 西塔 IFC (Reuleaux curved-triangle tower with diagrid structural rings, 124m)
   function ifcWestTower(x: number, z: number) {
     stone(x, 2.2, z + 3, 28, 3.6, 26, C.plinth);
     glass(x, 2.3, z + 16.1, 24, 2.8, 0.14, C.glass);
@@ -298,7 +288,6 @@ export function buildZhujiangScene(): CitySceneData {
     reuleauxGlass(x, 51, z - 1, 19.2, 28, 19.2, '#458599');
     reuleauxGlass(x, 76, z - 1, 16.8, 24, 16.8, '#5393a6');
     reuleauxGlass(x, 99, z - 1, 14.2, 24, 14.2, '#62a2b5');
-    // Diagrid lattice structural rings & vertical facade highlights
     for (let y = 10; y <= 106; y += 9.5) {
       const rScale = 1 - ((y - 10) / 110) * 0.36;
       add('reuleauxTower', x, y, z - 1, 22.0 * rScale, 0.55, 22.0 * rScale, '#d8e3e8');
@@ -310,7 +299,7 @@ export function buildZhujiangScene(): CitySceneData {
     beacon(x, 124, z - 1, 0.42);
   }
 
-  // Hero 2: 周大福金融中心 东塔 CTF & K11 艺术中心 (4 asymmetric crystalline setbacks rising to 136m)
+  // Hero 2: 东塔 CTF / K11 (4 asymmetric crystalline setbacks rising to 141.6m)
   function ctfEastTower(x: number, z: number) {
     podium(x, z + 2, 28, 25, 5.2);
     crystal(x - 6, 7.6, z + 11, 7, 3.2, 5, '#8dd8e8', 0.25);
@@ -331,7 +320,7 @@ export function buildZhujiangScene(): CitySceneData {
     beacon(x + 0.2, 141.6, z - 1.0, 0.44);
   }
 
-  // Hero 3: 广州图书馆 (Stacked cantilevered travertine "Beautiful Books" + reading court)
+  // Hero 3: 广州图书馆 (Stacked cantilevered travertine "Beautiful Books")
   function guangzhouLibrary(x: number, z: number) {
     stone(x, 1.2, z, 28, 1.2, 24, C.plinth);
     stone(x - 3, 4.4, z - 2, 20, 5.2, 16, C.stone);
@@ -343,18 +332,18 @@ export function buildZhujiangScene(): CitySceneData {
     roofGarden(x + 2, z + 2, 21.4, 14, 11);
   }
 
-  // Hero 4: 广州市第二少年宫 & 高德置地春/秋广场 (Sculpted Wave Roofs + Twin Towers)
+  // Hero 4: 第二少年宫 & 高德置地春/秋广场 (Wave Canopy + Twin Towers)
   function waveCivicPalace(x: number, z: number, withTowers = false) {
     podium(x, z, 27, 22, 4.8);
     waveRoof(x, 8.2, z, 26, 3.8, 22, C.light, 0);
     glow(x, 3.2, z + 11.2, 20, 0.6, 0.1, '#ffdfa8');
     if (withTowers) {
-      cbdTower(x - 6.5, z - 3, 9.8, 10.2, 44, 6.2, 'fluted', '#377386');
-      cbdTower(x + 6.5, z - 3, 9.2, 9.8, 34, 6.2, 'chamfer', '#4b8a9b');
+      cbdTower(x - 6.5, z - 3, 9.8, 10.2, 46, 6.2, 'fluted', '#377386');
+      cbdTower(x + 6.5, z - 3, 9.2, 9.8, 36, 6.2, 'chamfer', '#4b8a9b');
     }
   }
 
-  // Hero 5: 广州海关 (Symmetrical neoclassical stone palace + pediment dome)
+  // Hero 5: 中华人民共和国广州海关 (Classical stone palace + colonnade + hipped cupola)
   function customsPalace(x: number, z: number) {
     stone(x, 1.1, z, 27, 0.9, 22, C.stone);
     stone(x, 5.2, z - 2, 24, 7.2, 15, C.light);
@@ -365,7 +354,7 @@ export function buildZhujiangScene(): CitySceneData {
     glow(x, 8.2, z + 7.2, 3.4, 0.9, 0.15, C.terracotta);
   }
 
-  // Hero 6: 天河中学（珠江新城区高中部）
+  // Hero 6: 广州市天河中学（珠江新城区高中部）
   function schoolCampus(x: number, z: number) {
     stone(x, 0.75, z, 27, 0.26, 25, '#c8c2b0');
     cylinder(x + 4, 0.92, z + 2, 8.4, 0.14, '#b86852');
@@ -376,78 +365,91 @@ export function buildZhujiangScene(): CitySceneData {
     pitchedRoof(x - 7.5, 9.1, z - 2, 7.8, 1.4, 21.6, C.slateRoof);
   }
 
-  // 1. Compose 花城广场 Central Axial Plazas (Huacheng North + South)
-  for (const poly of [HUACHENG_NORTH_POLY, HUACHENG_SOUTH_POLY]) {
-    citySurfaces.push({points: poly, top: 0.56, depth: 0.4, color: '#bcb59e', kind: 'paving'});
-    const minX = Math.min(...poly.map(p => p.x));
-    const maxX = Math.max(...poly.map(p => p.x));
-    const minZ = Math.min(...poly.map(p => p.z));
-    const maxZ = Math.max(...poly.map(p => p.z));
-    // Central sunken grass lawn strips inside Huacheng Square
-    citySurfaces.push({
-      points: [
-        {x: minX + 9, z: minZ + 8},
-        {x: maxX - 9, z: minZ + 8},
-        {x: maxX - 9, z: maxZ - 8},
-        {x: minX + 9, z: maxZ - 8},
-      ],
-      top: 0.6,
-      depth: 0.12,
-      color: '#5f8b5f',
-      kind: 'grass',
-    });
-    // Symmetrical double avenues of branched architectural trees + lamps
-    for (let z = minZ + 12; z <= maxZ - 10; z += 14) {
-      tree(minX + 5.5, z, 0.92, z, true);
-      tree(maxX - 5.5, z, 0.92, z + 3, true);
-      if (Math.abs(z) % 28 < 14) {
-        lamp(minX + 10.5, z, Math.PI / 2);
-        lamp(maxX - 10.5, z, -Math.PI / 2);
-      }
+  // 1. NW Roundabout Central Landscape Island (6-node ring interior)
+  {
+    const {x: rx, z: rz, r} = ROUNDABOUT_CENTER_WORLD;
+    cylinder(rx, 0.42, rz, r * 0.62, 0.38, '#b5b8a6');
+    cylinder(rx, 0.6, rz, r * 0.54, 0.18, '#5f8d5f');
+    add('water', rx, 0.74, rz, r * 0.28, 0.12, r * 0.28, '#28869b');
+    crystal(rx, 1.65, rz, 2.8, 1.9, 2.8, '#95dff0', 0.4);
+    glowCool(rx, 0.9, rz, 3.8, 0.12, 3.8, '#8beeff');
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      tree(rx + Math.cos(a) * r * 0.39, rz + Math.sin(a) * r * 0.39, 0.75, i, true);
     }
   }
 
-  // Reflecting pools + marble coping + underwater aqua accents + crystal skylights along Huacheng Axis
-  for (const pool of HUACHENG_POOLS) {
-    citySurfaces.push({points: pool, top: 0.65, depth: 0.16, color: '#247f94', kind: 'water'});
+  // 2. Sculpted Non-Rectangular 花城广场 Axis & Diagonal Lawn Islands
+  for (const axisPoly of [HUACHENG_AXIS_NORTH_WORLD, HUACHENG_AXIS_SOUTH_WORLD]) {
+    citySurfaces.push({points: axisPoly, top: 0.52, depth: 0.38, color: '#c4bda6', kind: 'paving'});
+  }
+  for (let i = 0; i < HUACHENG_LAWNS_WORLD.length; i++) {
+    const lawn = HUACHENG_LAWNS_WORLD[i];
+    // Last polygon in TRACED_PARK_LAWNS_PX is Tianhe High School sports field turf (rendered on school parcel too)
+    citySurfaces.push({points: lawn, top: 0.6, depth: 0.14, color: '#618d60', kind: 'grass'});
+    const minX = Math.min(...lawn.map(p => p.x));
+    const maxX = Math.max(...lawn.map(p => p.x));
+    const minZ = Math.min(...lawn.map(p => p.z));
+    const maxZ = Math.max(...lawn.map(p => p.z));
+    if (i < HUACHENG_LAWNS_WORLD.length - 1) {
+      for (let x = minX + 4; x <= maxX - 4; x += 13) {
+        for (let z = minZ + 4; z <= maxZ - 4; z += 13) {
+          const pt = {x, z};
+          if (
+            !pointInPolygon(pt, lawn) ||
+            !roadClear(pt, 2.2) ||
+            HUACHENG_POOLS_WORLD.some(pl => pointInPolygon(pt, pl))
+          ) {
+            continue;
+          }
+          if ((Math.round(x + z) & 1) === 0) tree(x, z, 0.88, Math.round(x + z) + i, true);
+        }
+      }
+      const c = centroid(lawn);
+      if (roadClear(c, 3)) lamp(c.x, c.z, 0);
+    }
+  }
+
+  for (const pool of HUACHENG_POOLS_WORLD) {
+    citySurfaces.push({points: pool, top: 0.66, depth: 0.16, color: '#247f94', kind: 'water'});
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i];
       const b = pool[(i + 1) % pool.length];
-      line(a, b, 1.15, 0.24, 0.62, '#d9d3c3');
+      line(a, b, 1.05, 0.24, 0.63, '#dbd5c5');
     }
     const cx = (pool[0].x + pool[2].x) / 2;
     const cz = (pool[0].z + pool[2].z) / 2;
-    glowCool(cx, 0.67, cz, 2.2, 0.06, 26, '#7cecf2');
+    glowCool(cx, 0.68, cz, 1.8, 0.06, Math.hypot(pool[2].x - pool[1].x, pool[2].z - pool[1].z) * 0.6, '#7cecf2');
   }
 
+  // Faceted 花城汇 Crystal Prism Skylights along the North & Central Plaza
   for (const [kx, kz, ang] of [
-    [164, -104, 0.15],
-    [164, -44, -0.15],
-    [164, 24, 0.1],
+    [164, -68, 0.2],
+    [164, -36, -0.18],
+    [164, 34, 0.14],
   ]) {
-    stone(kx, 0.9, kz, 12, 0.6, 12, C.champagne, ang);
-    crystal(kx, 2.8, kz, 9.4, 3.6, 8.6, '#7cd4e6', ang);
-    glow(kx, 1.5, kz, 6.2, 0.4, 6.2, '#ffdba0', ang);
+    stone(kx, 0.88, kz, 11, 0.55, 11, C.champagne, ang);
+    crystal(kx, 2.6, kz, 8.6, 3.4, 8.0, '#7cd4e6', ang);
+    glow(kx, 1.4, kz, 5.8, 0.35, 5.8, '#ffdba0', ang);
   }
-  pergola(164, -133, 14, 6);
+  pergola(164, -104, 12, 6);
   pergola(164, 174, 14, 6);
-  bench(148, 102, Math.PI / 2);
-  bench(180, 102, -Math.PI / 2);
 
-  // 2. Compute all parcels & build dense Zhujiang New Town blocks
+  // 3. Compute all graph parcels & compose authentic landmark & CBD block architecture
   const parcels = computeParcels(netNodes, netEdges, netOutgoing);
+  const rbPos = ROUNDABOUT_CENTER_WORLD;
   for (const p of parcels) {
-    // Skip Huacheng Square central axial parcels (x between 124 and 204), already sculpted above
-    if (p.center.x > 130 && p.center.x < 198 && polygonArea(p.points) > 4500) continue;
+    // Skip Roundabout interior, Huacheng North/South axial gardens
+    if (Math.hypot(p.center.x - rbPos.x, p.center.z - rbPos.z) < 22) continue;
+    if (p.center.x > 120 && p.center.x < 210 && p.center.z > -120 && p.center.z < 185 && polygonArea(p.points) > 4200)
+      continue;
 
     if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.48, depth: 0.35, color: '#b5b8a6', kind: 'paving'});
-    if (p.interior.length) {
-      citySurfaces.push({points: p.interior, top: 0.6, depth: 0.14, color: '#86968c', kind: 'paving'});
-    }
+    if (p.interior.length) citySurfaces.push({points: p.interior, top: 0.6, depth: 0.14, color: '#86968c', kind: 'paving'});
 
     const placeModelInSite = (site: FittedSite, builder: () => void) => {
       const scale = Math.min(1.22, site.width / 30, site.depth / 30);
-      if (scale < 0.32) return;
+      if (scale < 0.3) return;
       const wSide = Math.min(site.width, site.depth) * 0.92;
       const c = Math.cos(site.angle);
       const s = Math.sin(site.angle);
@@ -483,49 +485,35 @@ export function buildZhujiangScene(): CitySceneData {
     const {x: cx, z: cz} = p.center;
     if (p.site) {
       placeModelInSite(p.site, () => {
-        if (cx > 68 && cx < 124 && cz > 30 && cz < 115) {
-          // 广州国际金融中心 西塔 IFC
+        if (cx > 45 && cx < 130 && cz > 86 && cz < 135) {
           ifcWestTower(0, 0);
-        } else if (cx > 204 && cz > 30 && cz < 115) {
-          // 周大福金融中心 东塔 CTF & K11
+        } else if (cx > 205 && cz > 40 && cz < 130) {
           ctfEastTower(0, 0);
-        } else if (cx > 204 && cz > 130) {
-          // 广州图书馆
+        } else if (cx > 205 && cz > 130) {
           guangzhouLibrary(0, 0);
-        } else if (cx > 68 && cx < 124 && cz > 130) {
-          // 广州市第二少年宫
+        } else if (cx > 45 && cx < 130 && cz > 135) {
           waveCivicPalace(0, 0, false);
-        } else if ((cx > 68 && cx < 124 && cz > -110 && cz < -20) || (cx > 204 && cz > -110 && cz < -20)) {
-          // 高德置地春广场 / 秋广场
+        } else if ((cx > 45 && cx < 130 && cz > -92 && cz < -12) || (cx > 205 && cz > -85 && cz < 12)) {
           waveCivicPalace(0, 0, true);
-        } else if (cx > -95 && cx < 10 && cz > -105 && cz < -50) {
-          // 中华人民共和国广州海关
+        } else if (cx > -95 && cx < -8 && cz > -98 && cz < -14) {
           customsPalace(0, 0);
-        } else if (cx > -152 && cx < -36 && cz > -165 && cz < -95) {
-          // 广州市天河中学（珠江新城区高中部）
+        } else if (cx > -155 && cx < -5 && cz > -178 && cz < -98) {
           schoolCampus(0, 0);
-        } else if (cx > 5 && cx < 124 && cz > -170 && cz < -105) {
-          // 广州富力君悦大酒店 & 广东全球通大厦
+        } else if (cx > -8 && cx < 120 && cz > -178 && cz < -98) {
+          // 富力君悦酒店 & 广东全球通大厦
           podium(0, 2, 26, 22, 4.8);
           cbdTower(-6, -2, 11.5, 11.5, 62, 6.0, 'cylinder', '#2f6b7e');
           cbdTower(6.5, 1, 10.5, 11.5, 48, 6.0, 'fluted', '#408092');
-        } else if (cx > -36 && cx < 68 && cz > 20 && cz < 120) {
-          // 富力盈凯广场 / 富力中心 / 广州友谊商店
+        } else if (cx > -15 && cx < 120 && cz > 0 && cz < 130) {
+          // 富力盈凯 / 广州友谊 / 富力中心
           podium(0, 2, 26, 22, 4.8);
           cbdTower(-5.5, -2, 12.2, 12.2, 68 + (p.id % 3) * 8, 6.0, 'fluted', '#255e72');
           cbdTower(7.2, 2, 9.5, 10.0, 42, 6.0, 'chamfer', '#4b8a9b');
-        } else if (cz > -30 && cz < 45 && Math.abs(cx - 10) < 60) {
-          // 珠江新城地铁站上盖 & 商业综合体
-          podium(0, 0, 26, 22, 5.0);
-          glow(0, 2.2, 11.2, 16, 0.5, 0.1, C.metroRed);
-          cbdTower(0, -2, 12.8, 12.8, 54, 6.2, 'chamfer', C.glass);
-        } else if (cz > 125 && cx < 60) {
-          // Southern Residential Skyline (保利香槟花园 / 合景国际金融广场)
+        } else if (cz > 125 && cx < 45) {
           residentialPair(-6.2, -1.5, 10.5, 14.5, 28 + (p.id % 4) * 6, C.champagne);
           cbdTower(6.6, 1.5, 9.8, 11.5, 34 + (p.id % 3) * 6, 1.2, 'chamfer', '#3c778a');
         } else {
-          // High-density mixed CBD corporate & residential towers
-          const h1 = 30 + ((p.id * 9) % 34);
+          const h1 = 28 + ((p.id * 9) % 34);
           const h2 = 20 + ((p.id * 5) % 18);
           const styles: Array<'fluted' | 'chamfer' | 'cylinder'> = ['fluted', 'chamfer', 'cylinder'];
           podium(0, 1.5, 25, 21, 3.8);
@@ -539,14 +527,13 @@ export function buildZhujiangScene(): CitySceneData {
       });
     }
 
-    // Secondary companion blocks & street-corner branched trees inside wider parcels
     if (p.interior.length) {
       const minX = Math.min(...p.interior.map(v => v.x));
       const maxX = Math.max(...p.interior.map(v => v.x));
       const minZ = Math.min(...p.interior.map(v => v.z));
       const maxZ = Math.max(...p.interior.map(v => v.z));
-      for (let x = minX + 5; x < maxX - 4; x += 11) {
-        for (let z = minZ + 5; z < maxZ - 4; z += 11) {
+      for (let x = minX + 5; x < maxX - 4; x += 12) {
+        for (let z = minZ + 5; z < maxZ - 4; z += 12) {
           const pt = {x, z};
           const fp = buildingFootprints.find(f => f.parcelId === p.id);
           if (
@@ -566,7 +553,7 @@ export function buildZhujiangScene(): CitySceneData {
     }
   }
 
-  // 3. Dense CBD Roadway Mesh, Crosswalks, Boulevard Medians & Cantilever Traffic Signals
+  // 4. Dense Curved & Tilted CBD Roadway Geometry + Cantilever Signals
   const expresswayKeys = new Set(zhujiangDefinition.expresswayLinks ?? []);
   for (const e of netEdges.filter(edge => edge.from < edge.to)) {
     const a = netNodes[e.from];
@@ -651,15 +638,14 @@ export function buildZhujiangScene(): CitySceneData {
     buildingFootprints,
     terrainOutline,
     underlays: [
-      {points: HUACHENG_NORTH_POLY, kind: 'park'},
-      {points: HUACHENG_SOUTH_POLY, kind: 'park'},
-      ...HUACHENG_POOLS.map(points => ({points, kind: 'water' as const})),
+      ...HUACHENG_LAWNS_WORLD.map(points => ({points, kind: 'park' as const})),
+      ...HUACHENG_POOLS_WORLD.map(points => ({points, kind: 'water' as const})),
     ],
     cameraPresets: {
-      perspective: {pos: [248, 178, 286], target: [42, 24, 18], fitBase: 1.05},
-      overview: {pos: [395, 315, 385], target: [10, 12, 4], fitBase: 1.15},
-      top: {pos: [0, 565, 22], target: [0, 0, 0], fitBase: 1.15},
-      closeup: {pos: [90, 44, 126], target: [154, 24, 34], fitBase: 1.0},
+      perspective: {pos: [248, 178, 286], target: [26, 22, 12], fitBase: 1.05},
+      overview: {pos: [395, 315, 385], target: [4, 12, 4], fitBase: 1.15},
+      top: {pos: [8, 600, 14], target: [8, 0, 0], fitBase: 1.15},
+      closeup: {pos: [160, 44, 178], target: [152, 18, -15], fitBase: 1.0},
     },
     presetLabels: {
       perspective: '默认视角',

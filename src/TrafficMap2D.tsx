@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
 import {carPose, edges, names, nodes, type Car} from './simulation';
 import {getCityScene} from './cityModels';
-import {entryProgress, lanePoint, stopProgress} from './network';
+import {activeExpresswayKeys, entryProgress, lanePoint, stopProgress} from './network';
 import {routePolyline} from './routeGeometry';
 import {roadHighlights, selectedVehicle, useCity} from './store';
 import type {ReplayVehicle} from './pairedSceneReplay';
@@ -97,7 +97,9 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
           points={u.points.map(p => `${p.x},${p.z}`).join(' ')}
         />
       ))}
-      {lanes.filter(lane => lane.from < lane.to).map(lane => <line className="map-road-bed" key={lane.key}
+      {lanes.filter(lane => lane.from < lane.to).map(lane => <line
+        className={activeExpresswayKeys.has(lane.key) ? 'map-road-bed is-express' : 'map-road-bed'}
+        key={lane.key}
         x1={nodes[lane.from].x} y1={nodes[lane.from].z} x2={nodes[lane.to].x} y2={nodes[lane.to].z}/>)}
       {lanes.map(lane => {
         const stats = roadTraffic.get(lane.key);

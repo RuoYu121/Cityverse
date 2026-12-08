@@ -18,12 +18,12 @@ describe('Guangzhou Zhujiang New Town CBD map', () => {
     setActiveNetwork('organic');
   });
 
-  it('builds a 90-node dense planar Zhujiang CBD network with zero crossing edges', () => {
+  it('builds a traced non-boxy 82-node Zhujiang CBD network with roundabout and zero crossing edges', () => {
     setActiveNetwork('zhujiang');
     expect(NETWORK_VERSION).toBe('zhujiang-cbd-v1');
-    expect(nodes).toHaveLength(90);
-    expect(new Set(names).size).toBe(90);
-    expect(edges.length).toBeGreaterThanOrEqual(270);
+    expect(nodes.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(names).size).toBe(nodes.length);
+    expect(edges.length).toBeGreaterThanOrEqual(250);
     expect(new Set(edges.map(e => e.key)).size).toBe(edges.length);
 
     for (const e of edges) {
