@@ -1,7 +1,7 @@
 import {afterAll, describe, expect, it} from 'vitest';
 import {getCityScene} from './cityModels';
 import {applySimScene} from './demoScenePresets';
-import {segmentDistance, segmentsCross} from './geometry';
+import {pointInPolygon, segmentDistance, segmentsCross} from './geometry';
 import {zhujiangDefinition} from './maps/zhujiangNetwork';
 import {
   activeClosureCorridorRoads,
@@ -61,8 +61,45 @@ describe('Guangzhou Zhujiang New Town CBD map', () => {
     expect(scene.districtModels.reuleauxTower.length).toBeGreaterThan(0);
     expect(scene.districtModels.flutedTower.length).toBeGreaterThan(0);
     expect(scene.districtModels.crystalPrism.length).toBeGreaterThan(0);
-    expect(scene.districtModels.treeTrunk.length).toBeGreaterThan(30);
+    expect(scene.districtModels.treeTrunk.length).toBeGreaterThan(90);
+    expect(scene.districtModels.canopy.length).toBeGreaterThan(0);
+    expect(scene.districtModels.arch.length).toBeGreaterThan(0);
+    expect(scene.districtModels.cone.length).toBeGreaterThan(0);
     expect(scene.buildingFootprints.length).toBeGreaterThan(45);
+
+    const elevatedParkSurfaces = scene.citySurfaces.filter(
+      s => s.top > 0.25 && (s.kind === 'grass' || s.kind === 'water'),
+    );
+    expect(elevatedParkSurfaces.length).toBeGreaterThanOrEqual(14);
+    for (const s of elevatedParkSurfaces) {
+      for (let i = 0; i < s.points.length; i++) {
+        for (const e of edges) {
+          expect(
+            segmentDistance(s.points[i], s.points[(i + 1) % s.points.length], nodes[e.from], nodes[e.to]),
+          ).toBeGreaterThan(4.9);
+        }
+      }
+      for (const e of edges) {
+        const mid = {
+          x: (nodes[e.from].x + nodes[e.to].x) / 2,
+          z: (nodes[e.from].z + nodes[e.to].z) / 2,
+        };
+        expect(pointInPolygon(mid, s.points)).toBe(false);
+      }
+    }
+
+    const elevatedSurfaces = scene.citySurfaces.filter(s => s.top > 0.35);
+    for (let i = 0; i < elevatedSurfaces.length; i++) {
+      for (let j = i + 1; j < elevatedSurfaces.length; j++) {
+        const a = elevatedSurfaces[i];
+        const b = elevatedSurfaces[j];
+        if (Math.abs(a.top - b.top) >= 0.039) continue;
+        const overlaps =
+          a.points.some(pt => pointInPolygon(pt, b.points)) ||
+          b.points.some(pt => pointInPolygon(pt, a.points));
+        expect(overlaps).toBe(false);
+      }
+    }
 
     for (const f of scene.buildingFootprints) {
       for (let i = 0; i < 4; i++) {

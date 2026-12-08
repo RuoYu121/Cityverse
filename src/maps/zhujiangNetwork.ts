@@ -81,17 +81,3 @@ export const ROUNDABOUT_CENTER_WORLD = {
   ...pxToWorld(ROUNDABOUT_ISLAND_PX.cx, ROUNDABOUT_ISLAND_PX.cy),
   r: ROUNDABOUT_ISLAND_PX.r * 0.56,
 };
-
-export const HUACHENG_AXIS_NORTH_WORLD: Point[] = [
-  pxToWorld(708, 122),
-  pxToWorld(906, 134),
-  pxToWorld(916, 366),
-  pxToWorld(696, 344),
-];
-
-export const HUACHENG_AXIS_SOUTH_WORLD: Point[] = [
-  pxToWorld(698, 360),
-  pxToWorld(912, 380),
-  pxToWorld(884, 674),
-  pxToWorld(728, 674),
-];

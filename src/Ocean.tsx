@@ -1,4 +1,4 @@
-import {memo, useEffect, useMemo, useRef} from 'react';
+import {memo, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import {useFrame, useThree} from '@react-three/fiber';
 import {
   AdditiveBlending,
@@ -6,8 +6,10 @@ import {
   ConeGeometry,
   DoubleSide,
   Group,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   ShaderMaterial,
   Vector3,
 } from 'three';
@@ -122,34 +124,332 @@ const OCEAN_FRAGMENT = /* glsl */ `
   }
 `;
 
-// Unified 360-degree metropolitan architectural plinth ground (zero half-ocean split, zero shimmer)
+// Unified 360-degree Guangzhou metropolitan plinth + calm Pearl River (珠江) channel
 const URBAN_GROUND_FRAGMENT = /* glsl */ `
   uniform float uDaylight;
   uniform float uTwilight;
   uniform vec3 uSkyHorizon;
   varying vec3 vWorldPos;
 
+  vec3 toLinear(vec3 srgb) {
+    return pow(max(srgb, vec3(0.0)), vec3(2.2));
+  }
+
   void main() {
     float dist = length(cameraPosition - vWorldPos);
-    vec3 dayBase = vec3(0.27, 0.33, 0.34);
-    vec3 duskBase = vec3(0.21, 0.22, 0.27);
-    vec3 nightBase = vec3(0.035, 0.065, 0.095);
+    vec3 dayBase = toLinear(vec3(0.41, 0.46, 0.44));
+    vec3 duskBase = toLinear(vec3(0.24, 0.24, 0.30));
+    vec3 nightBase = toLinear(vec3(0.075, 0.11, 0.145));
     vec3 ground = mix(nightBase, dayBase, uDaylight);
-    ground = mix(ground, duskBase, uTwilight * 0.48);
+    ground = mix(ground, duskBase, uTwilight * 0.45);
 
-    // Ultra-subtle distant block datum lines with smooth distance roll-off to eliminate moire
+    // Subtle distant urban block grid with smooth distance fade (zero moire)
     float cell = 56.0;
     vec2 f = abs(fract(vWorldPos.xz / cell - 0.5) - 0.5) * cell;
-    float gridLine = 1.0 - smoothstep(0.0, 1.4, min(f.x, f.y));
-    float gridFade = exp(-dist * 0.0028) * smoothstep(950.0, 320.0, length(vWorldPos.xz));
-    vec3 gridTint = mix(vec3(0.09, 0.16, 0.22), vec3(0.36, 0.43, 0.44), uDaylight);
-    ground = mix(ground, gridTint, gridLine * gridFade * 0.42);
+    float gridLine = 1.0 - smoothstep(0.0, 1.5, min(f.x, f.y));
+    float gridFade = exp(-dist * 0.0024) * smoothstep(1050.0, 320.0, length(vWorldPos.xz));
+    vec3 gridTint = mix(toLinear(vec3(0.14, 0.21, 0.27)), toLinear(vec3(0.49, 0.54, 0.53)), uDaylight);
+    ground = mix(ground, gridTint, gridLine * gridFade * 0.45);
 
-    float fogFactor = smoothstep(540.0, 1680.0, dist);
+    // Calm southern Pearl River channel (z ~ 268..378 with gentle organic meander)
+    float riverCurve = sin(vWorldPos.x * 0.0022) * 16.0;
+    float rStart = 268.0 + riverCurve;
+    float rEnd = 378.0 + riverCurve;
+    float riverMask = smoothstep(rStart, rStart + 5.0, vWorldPos.z) * (1.0 - smoothstep(rEnd - 5.0, rEnd, vWorldPos.z));
+    float embankment = smoothstep(4.5, 0.0, abs(vWorldPos.z - rStart)) + smoothstep(4.5, 0.0, abs(vWorldPos.z - rEnd));
+
+    vec3 riverNight = toLinear(vec3(0.06, 0.14, 0.21));
+    vec3 riverDay = toLinear(vec3(0.18, 0.43, 0.50));
+    vec3 riverCol = mix(riverNight, riverDay, uDaylight);
+    riverCol = mix(riverCol, uSkyHorizon, 0.42 + 0.18 * uTwilight);
+    vec3 quayCol = mix(toLinear(vec3(0.19, 0.23, 0.28)), toLinear(vec3(0.62, 0.60, 0.55)), uDaylight);
+
+    ground = mix(ground, quayCol, clamp(embankment * 0.6, 0.0, 0.6));
+    ground = mix(ground, riverCol, riverMask);
+
+    float fogFactor = smoothstep(680.0, 1820.0, dist);
     vec3 finalColor = mix(ground, uSkyHorizon, fogFactor);
     gl_FragColor = vec4(finalColor, 1.0);
   }
 `;
+
+function ZhujiangMetropolisContext({
+  daylightRef,
+}: {
+  daylightRef: React.RefObject<number>;
+}) {
+  const bldgRef = useRef<InstancedMesh>(null);
+  const glowRef = useRef<InstancedMesh>(null);
+  const glowMatRef = useRef<MeshBasicMaterial>(null);
+  const roadRef = useRef<InstancedMesh>(null);
+  const lawnRef = useRef<InstancedMesh>(null);
+  const trunkRef = useRef<InstancedMesh>(null);
+  const crownRef = useRef<InstancedMesh>(null);
+  const cantonGlowRef = useRef<MeshBasicMaterial>(null);
+  const cantonBeaconRef = useRef<MeshBasicMaterial>(null);
+
+  const layout = useMemo(() => {
+    const buildings: Array<{x: number; z: number; w: number; h: number; d: number; tone: string}> = [];
+    const glows: Array<{x: number; y: number; z: number; w: number; d: number}> = [];
+    const TONES = ['#6e7c83', '#7d898e', '#5d6c75', '#878d86', '#536471'];
+    let seed = 137;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const addCluster = (x0: number, x1: number, z0: number, z1: number, step: number, hMin: number, hMax: number, skipPark = false) => {
+      for (let x = x0; x <= x1; x += step) {
+        for (let z = z0; z <= z1; z += step) {
+          if (x > -312 && x < 310 && z > -224 && z < 220) continue; // Keep core playable CBD clear
+          if (z > 246 && z < 402) continue; // Keep Pearl River & Riverside Parkway clear
+          if (skipPark && x > 312 && x < 478 && z > -158 && z < 142) continue; // Leave Zhujiang Park east green belt open
+          if (rnd() < 0.24) continue;
+          const bx = x + (rnd() - 0.5) * 10;
+          const bz = z + (rnd() - 0.5) * 10;
+          const w = 13 + rnd() * 14;
+          const d = 13 + rnd() * 14;
+          const h = hMin + rnd() * (hMax - hMin);
+          buildings.push({x: bx, z: bz, w, h, d, tone: TONES[Math.floor(rnd() * TONES.length)]});
+          if (h > 20) {
+            glows.push({x: bx, y: h * 0.78, z: bz, w: w + 0.22, d: d + 0.22});
+          }
+        }
+      }
+    };
+
+    // Stepped framing urban districts on West, North, East & South-bank Haizhu
+    addCluster(-520, -328, -360, 210, 44, 12, 38);
+    addCluster(324, 520, -360, 210, 44, 14, 42, true);
+    addCluster(-440, 440, -405, -236, 46, 13, 36);
+    addCluster(-480, 480, 408, 560, 48, 12, 34);
+
+    // Extended arterial boulevard strips continuing outward beyond core map borders
+    const roads: Array<{x: number; z: number; w: number; d: number; y: number}> = [
+      // Northbound continuations
+      {x: -278, z: -345, w: 12, d: 280, y: 0.04},
+      {x: -182, z: -345, w: 9, d: 280, y: 0.04},
+      {x: -46, z: -345, w: 12, d: 280, y: 0.04},
+      {x: 92, z: -345, w: 9, d: 280, y: 0.04},
+      {x: 184, z: -345, w: 9, d: 280, y: 0.04},
+      {x: 278, z: -345, w: 10, d: 280, y: 0.04},
+      // Southbound feeders & continuous Linjiang Blvd
+      {x: -278, z: 222, w: 12, d: 44, y: 0.04},
+      {x: -46, z: 222, w: 11, d: 44, y: 0.04},
+      {x: 160, z: 222, w: 12, d: 44, y: 0.04},
+      {x: 278, z: 222, w: 10, d: 44, y: 0.04},
+      {x: 0, z: 214, w: 1060, d: 13, y: 0.05},
+      // West/East continuations
+      {x: -425, z: -126, w: 260, d: 10, y: 0.04},
+      {x: -425, z: -18, w: 260, d: 12, y: 0.04},
+      {x: 425, z: -126, w: 260, d: 10, y: 0.04},
+      {x: 425, z: 12, w: 260, d: 12, y: 0.04},
+      // Distant bridges across Pearl River (广州大桥 & 猎德大桥)
+      {x: -280, z: 323, w: 14, d: 154, y: 3.4},
+      {x: 345, z: 323, w: 15, d: 154, y: 3.6},
+    ];
+
+    // East Zhujiang Park Green Belt + South Linjiang Riverside Parkway lawns & trees
+    const lawns: Array<{x: number; z: number; w: number; d: number; tone: string}> = [
+      {x: 392, z: -10, w: 152, d: 285, tone: '#4b7e51'},
+      {x: 0, z: 242, w: 840, d: 40, tone: '#4f8254'},
+      {x: 160, z: 408, w: 180, d: 44, tone: '#4d7e55'},
+    ];
+
+    const trees: Array<{x: number; z: number; s: number; tone: string}> = [];
+    const TREE_TONES = ['#366e4d', '#49825a', '#5a9165', '#c89b44'];
+    for (let x = 326; x <= 456; x += 24) {
+      for (let z = -140; z <= 120; z += 24) {
+        if (Math.abs(z - 12) < 12) continue;
+        trees.push({x: x + (rnd() - 0.5) * 9, z: z + (rnd() - 0.5) * 9, s: 1.0 + rnd() * 0.45, tone: TREE_TONES[trees.length % 4]});
+      }
+    }
+    for (let x = -390; x <= 390; x += 26) {
+      if (Math.abs(x + 280) < 14 || Math.abs(x - 345) < 14) continue;
+      trees.push({x: x + (rnd() - 0.5) * 8, z: 242 + (rnd() - 0.5) * 18, s: 0.95 + rnd() * 0.4, tone: TREE_TONES[trees.length % 4]});
+    }
+
+    return {buildings, glows, roads, lawns, trees};
+  }, []);
+
+  useLayoutEffect(() => {
+    const dummy = new Object3D();
+    const color = new Color();
+
+    if (bldgRef.current) {
+      layout.buildings.forEach((b, i) => {
+        dummy.position.set(b.x, b.h / 2 - 0.1, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(b.w, b.h, b.d);
+        dummy.updateMatrix();
+        bldgRef.current!.setMatrixAt(i, dummy.matrix);
+        bldgRef.current!.setColorAt(i, color.set(b.tone));
+      });
+      bldgRef.current.count = layout.buildings.length;
+      bldgRef.current.instanceMatrix.needsUpdate = true;
+      if (bldgRef.current.instanceColor) bldgRef.current.instanceColor.needsUpdate = true;
+    }
+
+    if (glowRef.current) {
+      layout.glows.forEach((g, i) => {
+        dummy.position.set(g.x, g.y, g.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(g.w, 0.55, g.d);
+        dummy.updateMatrix();
+        glowRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      glowRef.current.count = layout.glows.length;
+      glowRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    if (roadRef.current) {
+      layout.roads.forEach((r, i) => {
+        dummy.position.set(r.x, r.y, r.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(r.w, 0.25, r.d);
+        dummy.updateMatrix();
+        roadRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      roadRef.current.count = layout.roads.length;
+      roadRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    if (lawnRef.current) {
+      layout.lawns.forEach((l, i) => {
+        dummy.position.set(l.x, 0.06, l.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(l.w, 0.22, l.d);
+        dummy.updateMatrix();
+        lawnRef.current!.setMatrixAt(i, dummy.matrix);
+        lawnRef.current!.setColorAt(i, color.set(l.tone));
+      });
+      lawnRef.current.count = layout.lawns.length;
+      lawnRef.current.instanceMatrix.needsUpdate = true;
+      if (lawnRef.current.instanceColor) lawnRef.current.instanceColor.needsUpdate = true;
+    }
+
+    if (trunkRef.current && crownRef.current) {
+      layout.trees.forEach((t, i) => {
+        dummy.position.set(t.x, 1.4 * t.s, t.z);
+        dummy.scale.set(0.32 * t.s, 2.8 * t.s, 0.32 * t.s);
+        dummy.updateMatrix();
+        trunkRef.current!.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(t.x, 3.6 * t.s, t.z);
+        dummy.scale.set(2.4 * t.s, 2.1 * t.s, 2.3 * t.s);
+        dummy.updateMatrix();
+        crownRef.current!.setMatrixAt(i, dummy.matrix);
+        crownRef.current!.setColorAt(i, color.set(t.tone));
+      });
+      trunkRef.current.count = layout.trees.length;
+      crownRef.current.count = layout.trees.length;
+      trunkRef.current.instanceMatrix.needsUpdate = true;
+      crownRef.current.instanceMatrix.needsUpdate = true;
+      if (crownRef.current.instanceColor) crownRef.current.instanceColor.needsUpdate = true;
+    }
+  }, [layout]);
+
+  useFrame(({clock}) => {
+    const dl = daylightRef.current ?? 0.7;
+    const night = Math.max(0, 1 - dl * 1.15);
+    if (glowMatRef.current) {
+      glowMatRef.current.opacity = 0.05 + night * 0.65;
+    }
+    if (cantonGlowRef.current) {
+      const pulse = 0.72 + 0.28 * Math.sin(clock.elapsedTime * 1.8);
+      cantonGlowRef.current.opacity = 0.28 + night * 0.68 * pulse;
+    }
+    if (cantonBeaconRef.current) {
+      const bPulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 3.2);
+      cantonBeaconRef.current.color.setRGB(1.8 * (0.45 + bPulse), 0.25, 0.36);
+    }
+  });
+
+  return (
+    <group name="zhujiang-metropolis-context">
+      <instancedMesh ref={bldgRef} args={[undefined, undefined, layout.buildings.length]} receiveShadow frustumCulled={false}>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.86} metalness={0.12} />
+      </instancedMesh>
+      <instancedMesh ref={glowRef} args={[undefined, undefined, Math.max(1, layout.glows.length)]} frustumCulled={false}>
+        <boxGeometry />
+        <meshBasicMaterial ref={glowMatRef} color="#ffd89c" transparent opacity={0.15} toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={roadRef} args={[undefined, undefined, layout.roads.length]} receiveShadow frustumCulled={false}>
+        <boxGeometry />
+        <meshStandardMaterial color="#273138" roughness={0.92} metalness={0.04} />
+      </instancedMesh>
+      <instancedMesh ref={lawnRef} args={[undefined, undefined, layout.lawns.length]} receiveShadow frustumCulled={false}>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.95} metalness={0.02} />
+      </instancedMesh>
+      <instancedMesh ref={trunkRef} args={[undefined, undefined, layout.trees.length]} frustumCulled={false}>
+        <cylinderGeometry args={[0.85, 1.15, 1, 6]} />
+        <meshStandardMaterial color="#5e4b3c" roughness={0.9} />
+      </instancedMesh>
+      <instancedMesh ref={crownRef} args={[undefined, undefined, layout.trees.length]} frustumCulled={false}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial roughness={0.88} metalness={0.02} />
+      </instancedMesh>
+
+      {/* Liede Bridge Iconic White Curved Arch (x = 345, z = 323) */}
+      <group position={[345, 3.6, 323]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[0, 14, 0]}>
+          <torusGeometry args={[28, 1.4, 8, 24, Math.PI]} />
+          <meshStandardMaterial color="#e8edf0" roughness={0.45} metalness={0.25} />
+        </mesh>
+      </group>
+
+      {/* Hero South-Bank Landmark: Canton Tower (广州塔) on Huacheng Square Axis */}
+      <group position={[160, 0, 445]}>
+        <mesh position={[0, 2.2, 0]}>
+          <cylinderGeometry args={[18, 22, 4.4, 16]} />
+          <meshStandardMaterial color="#aba89c" roughness={0.8} />
+        </mesh>
+        {/* Lower hyperboloid skirt tapering to slim waist */}
+        <mesh position={[0, 38, 0]}>
+          <cylinderGeometry args={[6.4, 13.5, 68, 18, 1, true]} />
+          <meshStandardMaterial color="#5d7280" roughness={0.45} metalness={0.45} wireframe />
+        </mesh>
+        <mesh position={[0, 38, 0]}>
+          <cylinderGeometry args={[5.4, 11.4, 68, 16]} />
+          <meshStandardMaterial color="#344a59" roughness={0.35} metalness={0.55} transparent opacity={0.82} />
+        </mesh>
+        {/* Upper flaring crown from slim waist */}
+        <mesh position={[0, 96, 0]}>
+          <cylinderGeometry args={[9.2, 6.4, 48, 18, 1, true]} />
+          <meshStandardMaterial color="#687e8c" roughness={0.4} metalness={0.5} wireframe />
+        </mesh>
+        <mesh position={[0, 96, 0]}>
+          <cylinderGeometry args={[7.8, 5.4, 48, 16]} />
+          <meshStandardMaterial color="#3d5768" roughness={0.3} metalness={0.6} transparent opacity={0.84} />
+        </mesh>
+        {/* Illuminated Observation & Waist Rings */}
+        {[34, 58, 72, 92, 118].map((yy, idx) => (
+          <mesh key={idx} position={[0, yy, 0]}>
+            <cylinderGeometry args={[yy === 72 ? 6.8 : 9.4, yy === 72 ? 6.8 : 9.4, 1.35, 18]} />
+            <meshBasicMaterial
+              ref={idx === 2 ? cantonGlowRef : undefined}
+              color={idx % 2 === 0 ? '#6bf0ff' : '#ff8ec7'}
+              transparent
+              opacity={0.72}
+              toneMapped={false}
+            />
+          </mesh>
+        ))}
+        {/* Sky Spire + Aviation Beacon */}
+        <mesh position={[0, 144, 0]}>
+          <cylinderGeometry args={[0.35, 1.5, 48, 8]} />
+          <meshStandardMaterial color="#cdd8de" roughness={0.3} metalness={0.75} />
+        </mesh>
+        <mesh position={[0, 169, 0]}>
+          <sphereGeometry args={[1.1, 10, 8]} />
+          <meshBasicMaterial ref={cantonBeaconRef} color={[1.9, 0.28, 0.36]} toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
 
 const BOAT_ROUTES = [
   {rx: 212, rz: 196, speed: 0.052, phase: 0.4, scale: 1.0, dir: 1},
@@ -393,6 +693,7 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
     [coastMap],
   );
 
+  const urbanDaylightRef = useRef(0.7);
   const urbanUniforms = useMemo(
     () => ({
       uDaylight: {value: 0.7},
@@ -422,6 +723,7 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
     uniforms.uTwilight.value += (atm.golden - uniforms.uTwilight.value) * alpha;
     urbanUniforms.uDaylight.value = uniforms.uDaylight.value;
     urbanUniforms.uTwilight.value = uniforms.uTwilight.value;
+    urbanDaylightRef.current = uniforms.uDaylight.value;
 
     const dir = sunDirection(day.hour);
     uniforms.uSunDir.value.set(dir[0], dir[1], dir[2]);
@@ -454,20 +756,23 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
 
   if (mapId === 'zhujiang') {
     return (
-      <mesh
-        name="zhujiang-metropolitan-ground"
-        position={[0, -0.18, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-        frustumCulled={false}
-      >
-        <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
-        <shaderMaterial
-          vertexShader={OCEAN_VERTEX}
-          fragmentShader={URBAN_GROUND_FRAGMENT}
-          uniforms={urbanUniforms}
-        />
-      </mesh>
+      <>
+        <mesh
+          name="zhujiang-metropolitan-ground"
+          position={[0, -0.18, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+          frustumCulled={false}
+        >
+          <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
+          <shaderMaterial
+            vertexShader={OCEAN_VERTEX}
+            fragmentShader={URBAN_GROUND_FRAGMENT}
+            uniforms={urbanUniforms}
+          />
+        </mesh>
+        <ZhujiangMetropolisContext daylightRef={urbanDaylightRef} />
+      </>
     );
   }
 

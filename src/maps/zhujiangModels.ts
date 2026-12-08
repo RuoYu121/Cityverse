@@ -3,8 +3,6 @@ import type {Kind, Part} from '../cityModels';
 import {centroid, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
 import type {Point} from '../network';
 import {
-  HUACHENG_AXIS_NORTH_WORLD,
-  HUACHENG_AXIS_SOUTH_WORLD,
   HUACHENG_LAWNS_WORLD,
   HUACHENG_POOLS_WORLD,
   ROUNDABOUT_CENTER_WORLD,
@@ -153,30 +151,67 @@ export function buildZhujiangScene(): CitySceneData {
     add(kind, (a.x + b.x) / 2, y, (a.z + b.z) / 2, width, height, length, color, Math.atan2(b.x - a.x, b.z - a.z));
   };
 
-  // Branched multi-lobe botanical tree
+  // Branched multi-lobe botanical tree with Guangzhou Flower City seasonal blooms
   const tree = (x: number, z: number, size = 1, variant = 0, withGrate = false) => {
-    if (withGrate) stone(x, 0.66, z, 2.0, 0.14, 2.0, '#a9afa8');
-    const tones = ['#3d7a58', '#4f8b63', '#5c946b', '#47846c', '#b89658'];
-    const crownColor = variant % 7 === 0 ? tones[4] : tones[Math.abs(variant) % 4];
+    if (withGrate) stone(x, 0.67, z, 2.0, 0.12, 2.0, '#a9afa8');
+    const tones = ['#2d6d4d', '#3d7a58', '#4f8b63', '#5c946b', '#47846c', '#d8a440', '#cf5276', '#de7648'];
+    const mod = Math.abs(variant) % 13;
+    const crownColor = mod === 0 ? tones[5] : mod === 5 ? tones[6] : mod === 10 ? tones[7] : tones[mod % 5];
     const trunkH = 3.1 * size;
-    const crownScale = 3.0 * size;
-    add('treeTrunk', x, 0.65 + trunkH * 0.45, z, trunkH, trunkH, trunkH, '#614d3d', variant * 0.9);
+    const crownScale = 3.05 * size;
+    add('treeTrunk', x, 0.66 + trunkH * 0.45, z, trunkH, trunkH, trunkH, '#614d3d', variant * 0.9);
     add(
       'treeCrown',
       x,
-      0.65 + trunkH * 0.92 + crownScale * 0.2,
+      0.66 + trunkH * 0.92 + crownScale * 0.2,
       z,
-      crownScale * 1.08,
-      crownScale * 0.9,
+      crownScale * 1.1,
+      crownScale * 0.92,
       crownScale,
       crownColor,
       variant * 1.15,
     );
   };
 
-  const planter = (x: number, z: number, w = 2.8, d = 2.8) => {
-    stone(x, 0.78, z, w, 0.5, d, C.edge);
-    box(x, 1.06, z, w - 0.35, 0.1, d - 0.35, '#435f4e');
+  const planter = (x: number, z: number, w = 2.8, d = 2.8, bloomColor = '#435f4e') => {
+    stone(x, 0.78, z, w, 0.36, d, '#d8d2c3');
+    box(x, 0.98, z, Math.max(0.6, w - 0.35), 0.14, Math.max(0.6, d - 0.35), bloomColor);
+  };
+  const flowerBed = (x: number, z: number, w: number, d: number, ry: number, tone: string) => {
+    stone(x, 0.72, z, w, 0.2, d, '#dfd8c8', ry);
+    box(x, 0.86, z, w - 0.45, 0.18, d - 0.45, '#3b6d4e', ry);
+    box(x, 0.99, z, Math.max(0.5, w - 0.85), 0.14, Math.max(0.5, d - 0.85), tone, ry);
+  };
+  const bench = (x: number, z: number, ry = 0) => {
+    box(x, 0.74, z, 2.3, 0.14, 0.68, C.wood, ry);
+    box(x, 0.62, z - 0.22 * Math.cos(ry), 0.18, 0.2, 0.18, C.steel, ry);
+    box(x, 0.62, z + 0.22 * Math.cos(ry), 0.18, 0.2, 0.18, C.steel, ry);
+  };
+  const bollard = (x: number, z: number) => {
+    cylinder(x, 0.95, z, 0.14, 0.9, '#32424d');
+    glow(x, 1.46, z, 0.24, 0.18, 0.24, '#ffe1a3');
+  };
+  const fountainCluster = (x: number, z: number, scale = 1) => {
+    cylinder(x, 0.76, z, 3.8 * scale, 0.22, '#dcd5c5');
+    cylinder(x, 0.94, z, 2.2 * scale, 0.22, '#ece7db');
+    glowCool(x, 0.74, z, 4.4 * scale, 0.05, 4.4 * scale, '#8bf0ff');
+    add('cone', x, 1.85 * scale, z, 0.55 * scale, 2.2 * scale, 0.55 * scale, '#c2f2fc');
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const fx = x + Math.cos(a) * 1.65 * scale;
+      const fz = z + Math.sin(a) * 1.65 * scale;
+      add('cone', fx, 1.45 * scale, fz, 0.28 * scale, 1.35 * scale, 0.28 * scale, '#b5ecf8');
+    }
+  };
+  const civicArchPavilion = (x: number, z: number, ry = 0) => {
+    stone(x, 0.66, z, 11, 0.22, 13, '#ded7c6', ry);
+    add('canopy', x, 2.6, z, 5.2, 4.8, 11.5, '#7bb8bf', ry);
+    for (const dz of [-4.6, -2.3, 0, 2.3, 4.6]) {
+      const ox = Math.sin(ry) * dz;
+      const oz = Math.cos(ry) * dz;
+      add('arch', x + ox, 2.6, z + oz, 5.2, 4.8, 4.0, C.light, ry);
+    }
+    glow(x, 1.2, z, 6.2, 0.14, 9.2, '#ffdba0', ry);
   };
   const lamp = (x: number, z: number, ry = 0, twin = false) => {
     const h = twin ? 6.8 : 5.4;
@@ -354,98 +389,150 @@ export function buildZhujiangScene(): CitySceneData {
     glow(x, 8.2, z + 7.2, 3.4, 0.9, 0.15, C.terracotta);
   }
 
-  // Hero 6: 广州市天河中学（珠江新城区高中部）
+  // Hero 6: 广州市天河中学（珠江新城区高中部，严谨收束在北教学区与操场内，不跨路面）
   function schoolCampus(x: number, z: number) {
-    stone(x, 0.75, z, 27, 0.26, 25, '#c8c2b0');
-    cylinder(x + 4, 0.92, z + 2, 8.4, 0.14, '#b86852');
-    cylinder(x + 4, 0.98, z + 2, 6.4, 0.14, '#4b8d64');
-    box(x + 4, 1.06, z + 2, 0.12, 0.04, 11, '#e8efe8');
-    stone(x - 7.5, 4.6, z - 2, 7.2, 7.6, 21, C.champagne);
-    for (const y of [3.2, 6.2]) glass(x - 3.85, y, z - 2, 0.12, 1.6, 18, C.glass);
-    pitchedRoof(x - 7.5, 9.1, z - 2, 7.8, 1.4, 21.6, C.slateRoof);
+    stone(x, 0.74, z, 26, 0.24, 20, '#d2cbba');
+    cylinder(x + 4, 0.92, z + 1, 7.2, 0.14, '#b86852');
+    cylinder(x + 4, 1.0, z + 1, 5.4, 0.14, '#4b8d64');
+    box(x + 4, 1.1, z + 1, 0.14, 0.05, 9.2, '#e8efe8');
+    stone(x - 7.5, 4.4, z - 1, 6.8, 7.2, 16, C.champagne);
+    for (const y of [3.0, 5.9]) glass(x - 4.05, y, z - 1, 0.12, 1.5, 13.5, C.glass);
+    pitchedRoof(x - 7.5, 8.7, z - 1, 7.4, 1.3, 16.6, C.slateRoof);
   }
 
   // 1. NW Roundabout Central Landscape Island (6-node ring interior)
   {
     const {x: rx, z: rz, r} = ROUNDABOUT_CENTER_WORLD;
-    cylinder(rx, 0.42, rz, r * 0.62, 0.38, '#b5b8a6');
-    cylinder(rx, 0.6, rz, r * 0.54, 0.18, '#5f8d5f');
-    add('water', rx, 0.74, rz, r * 0.28, 0.12, r * 0.28, '#28869b');
-    crystal(rx, 1.65, rz, 2.8, 1.9, 2.8, '#95dff0', 0.4);
-    glowCool(rx, 0.9, rz, 3.8, 0.12, 3.8, '#8beeff');
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      tree(rx + Math.cos(a) * r * 0.39, rz + Math.sin(a) * r * 0.39, 0.75, i, true);
+    cylinder(rx, 0.42, rz, r * 0.64, 0.36, '#c2c0b0');
+    cylinder(rx, 0.62, rz, r * 0.56, 0.16, '#528a58');
+    add('water', rx, 0.75, rz, r * 0.32, 0.14, r * 0.32, '#1f8198');
+    fountainCluster(rx, rz, 0.62);
+    crystal(rx, 2.35, rz, 2.2, 2.4, 2.2, '#95dff0', 0.4);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      tree(rx + Math.cos(a) * r * 0.42, rz + Math.sin(a) * r * 0.42, 0.76, i * 2 + 5, true);
+      if (i % 2 === 0) {
+        bollard(rx + Math.cos(a + 0.35) * r * 0.48, rz + Math.sin(a + 0.35) * r * 0.48);
+      }
     }
   }
 
-  // 2. Sculpted Non-Rectangular 花城广场 Axis & Diagonal Lawn Islands
-  for (const axisPoly of [HUACHENG_AXIS_NORTH_WORLD, HUACHENG_AXIS_SOUTH_WORLD]) {
-    citySurfaces.push({points: axisPoly, top: 0.52, depth: 0.38, color: '#c4bda6', kind: 'paving'});
-  }
+  // 2. Sculpted Non-Rectangular 花城广场 Lawns, Pools, Fountains, Boardwalks & Canopies
   for (let i = 0; i < HUACHENG_LAWNS_WORLD.length; i++) {
     const lawn = HUACHENG_LAWNS_WORLD[i];
-    // Last polygon in TRACED_PARK_LAWNS_PX is Tianhe High School sports field turf (rendered on school parcel too)
-    citySurfaces.push({points: lawn, top: 0.6, depth: 0.14, color: '#618d60', kind: 'grass'});
+    // Strictly layered above promenade paving (0.52) and completely clear of roads
+    citySurfaces.push({points: lawn, top: 0.62, depth: 0.12, color: '#538a56', kind: 'grass'});
     const minX = Math.min(...lawn.map(p => p.x));
     const maxX = Math.max(...lawn.map(p => p.x));
     const minZ = Math.min(...lawn.map(p => p.z));
     const maxZ = Math.max(...lawn.map(p => p.z));
     if (i < HUACHENG_LAWNS_WORLD.length - 1) {
-      for (let x = minX + 4; x <= maxX - 4; x += 13) {
-        for (let z = minZ + 4; z <= maxZ - 4; z += 13) {
-          const pt = {x, z};
+      let cellIdx = 0;
+      for (let x = minX + 3.5; x <= maxX - 3.5; x += 8.6) {
+        for (let z = minZ + 3.5; z <= maxZ - 3.5; z += 8.6) {
+          cellIdx++;
+          const jx = Math.sin(x * 0.37 + z * 0.19 + i) * 2.1;
+          const jz = Math.cos(z * 0.41 - x * 0.23 + i) * 2.1;
+          const pt = {x: x + jx, z: z + jz};
           if (
             !pointInPolygon(pt, lawn) ||
-            !roadClear(pt, 2.2) ||
-            HUACHENG_POOLS_WORLD.some(pl => pointInPolygon(pt, pl))
+            !roadClear(pt, 2.6) ||
+            HUACHENG_POOLS_WORLD.some(pl => pointInPolygon(pt, pl)) ||
+            Math.hypot(pt.x - 164, pt.z + 68) < 9.5 ||
+            Math.hypot(pt.x - 164, pt.z + 36) < 9.5 ||
+            Math.hypot(pt.x - 164, pt.z - 34) < 9.5
           ) {
             continue;
           }
-          if ((Math.round(x + z) & 1) === 0) tree(x, z, 0.88, Math.round(x + z) + i, true);
+          if (cellIdx % 6 === 0) {
+            flowerBed(pt.x, pt.z, 3.8, 2.2, (cellIdx % 3) * 0.45, cellIdx % 12 === 0 ? '#d9587a' : '#e6a844');
+          } else if (cellIdx % 5 === 0) {
+            bench(pt.x, pt.z, (cellIdx % 2) * (Math.PI / 2));
+          } else {
+            tree(pt.x, pt.z, 0.72 + ((cellIdx * 7) % 5) * 0.11, cellIdx * 3 + i, cellIdx % 2 === 0);
+          }
         }
       }
       const c = centroid(lawn);
-      if (roadClear(c, 3)) lamp(c.x, c.z, 0);
+      if (roadClear(c, 3.2) && !HUACHENG_POOLS_WORLD.some(pl => pointInPolygon(c, pl))) {
+        lamp(c.x, c.z, 0);
+        bollard(c.x + 2.4, c.z + 1.8);
+      }
     }
   }
 
-  for (const pool of HUACHENG_POOLS_WORLD) {
-    citySurfaces.push({points: pool, top: 0.66, depth: 0.16, color: '#247f94', kind: 'water'});
+  for (let idx = 0; idx < HUACHENG_POOLS_WORLD.length; idx++) {
+    const pool = HUACHENG_POOLS_WORLD[idx];
+    // Strictly +0.10m above lawns (0.62) -> zero Z-fighting
+    citySurfaces.push({points: pool, top: 0.72, depth: 0.14, color: '#1e7b94', kind: 'water'});
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i];
       const b = pool[(i + 1) % pool.length];
-      line(a, b, 1.05, 0.24, 0.63, '#dbd5c5');
+      line(a, b, 1.0, 0.2, 0.74, '#e0d9c9');
+      if (i % 2 === 0) {
+        const mx = (a.x + b.x) / 2;
+        const mz = (a.z + b.z) / 2;
+        bollard(mx + (i === 0 ? -1.4 : 1.4), mz);
+      }
     }
     const cx = (pool[0].x + pool[2].x) / 2;
     const cz = (pool[0].z + pool[2].z) / 2;
-    glowCool(cx, 0.68, cz, 1.8, 0.06, Math.hypot(pool[2].x - pool[1].x, pool[2].z - pool[1].z) * 0.6, '#7cecf2');
+    const pw = Math.hypot(pool[1].x - pool[0].x, pool[1].z - pool[0].z);
+    const pd = Math.hypot(pool[2].x - pool[1].x, pool[2].z - pool[1].z);
+    glowCool(cx, 0.74, cz, Math.max(1.6, pw * 0.45), 0.05, Math.max(2.0, pd * 0.65), '#7cf0f6');
+    fountainCluster(cx, cz, idx === 2 ? 1.15 : 0.88);
+    // Warm timber viewing bridge & side rails across the grand pools
+    if (idx === 1 || idx === 2) {
+      box(cx, 0.9, cz + pd * 0.24, Math.min(18, pw + 3.8), 0.22, 3.2, C.wood);
+      box(cx, 1.24, cz + pd * 0.24 - 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
+      box(cx, 1.24, cz + pd * 0.24 + 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
+    }
   }
 
-  // Faceted 花城汇 Crystal Prism Skylights along the North & Central Plaza
+  // Faceted 花城汇 Crystal Prism Skylights + Curved Canopies + Civic Arches + Art Totems
   for (const [kx, kz, ang] of [
     [164, -68, 0.2],
     [164, -36, -0.18],
     [164, 34, 0.14],
   ]) {
-    stone(kx, 0.88, kz, 11, 0.55, 11, C.champagne, ang);
-    crystal(kx, 2.6, kz, 8.6, 3.4, 8.0, '#7cd4e6', ang);
-    glow(kx, 1.4, kz, 5.8, 0.35, 5.8, '#ffdba0', ang);
+    if (!roadClear({x: kx, z: kz}, 3)) continue;
+    stone(kx, 0.84, kz, 11.5, 0.44, 11.5, C.champagne, ang);
+    crystal(kx, 2.55, kz, 8.6, 3.4, 8.0, '#7cd4e6', ang);
+    glow(kx, 1.35, kz, 5.8, 0.32, 5.8, '#ffdba0', ang);
+    bench(kx - 7.2, kz, ang);
+    bench(kx + 7.2, kz, ang);
   }
-  pergola(164, -104, 12, 6);
-  pergola(164, 174, 14, 6);
+  if (roadClear({x: 164, z: -102}, 3.5)) {
+    civicArchPavilion(164, -102, 0);
+    // Golden Flower-City sculpture totem
+    stone(164, 1.2, -102, 2.4, 1.2, 2.4, C.gold);
+    add('arch', 164, 3.4, -102, 1.8, 2.6, 1.8, C.gold);
+  }
+  if (roadClear({x: 164, z: 142}, 3.5)) {
+    civicArchPavilion(164, 142, 0);
+    pergola(164, 162, 13, 5.5);
+  }
 
   // 3. Compute all graph parcels & compose authentic landmark & CBD block architecture
   const parcels = computeParcels(netNodes, netEdges, netOutgoing);
   const rbPos = ROUNDABOUT_CENTER_WORLD;
   for (const p of parcels) {
-    // Skip Roundabout interior, Huacheng North/South axial gardens
+    // Skip Roundabout interior, Huacheng North/South axial gardens (handled above with crisp layering)
     if (Math.hypot(p.center.x - rbPos.x, p.center.z - rbPos.z) < 22) continue;
-    if (p.center.x > 120 && p.center.x < 210 && p.center.z > -120 && p.center.z < 185 && polygonArea(p.points) > 4200)
-      continue;
+    const isHuachengPark = p.center.x > 110 && p.center.x < 225 && polygonArea(p.points) > 3600;
+    const isTianheSchoolNorth = p.center.x > -155 && p.center.x < -5 && p.center.z > -185 && p.center.z < -130;
 
-    if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.48, depth: 0.35, color: '#b5b8a6', kind: 'paving'});
-    if (p.interior.length) citySurfaces.push({points: p.interior, top: 0.6, depth: 0.14, color: '#86968c', kind: 'paving'});
+    if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.44, depth: 0.34, color: '#b5b8a6', kind: 'paving'});
+    if (p.interior.length) {
+      citySurfaces.push({
+        points: p.interior,
+        top: isHuachengPark || isTianheSchoolNorth ? 0.52 : 0.56,
+        depth: 0.12,
+        color: isHuachengPark ? '#d2cbb9' : isTianheSchoolNorth ? '#cbc4b2' : '#8b9b92',
+        kind: 'paving',
+      });
+    }
+    if (isHuachengPark) continue;
 
     const placeModelInSite = (site: FittedSite, builder: () => void) => {
       const scale = Math.min(1.22, site.width / 30, site.depth / 30);
@@ -497,8 +584,13 @@ export function buildZhujiangScene(): CitySceneData {
           waveCivicPalace(0, 0, true);
         } else if (cx > -95 && cx < -8 && cz > -98 && cz < -14) {
           customsPalace(0, 0);
-        } else if (cx > -155 && cx < -5 && cz > -178 && cz < -98) {
+        } else if (cx > -155 && cx < -5 && cz > -185 && cz < -130) {
           schoolCampus(0, 0);
+        } else if (cx > -155 && cx < -5 && cz >= -130 && cz < -98) {
+          // 天河中学南教学区（独立建筑院落，与北操场草坪分块不重叠）
+          podium(0, 1.5, 25, 19, 3.6);
+          cbdTower(-6, -1.5, 9.5, 10.5, 22, 4.5, 'chamfer', '#498192');
+          cbdTower(6.5, 1, 8.8, 9.5, 18, 4.5, 'fluted', '#5b94a3');
         } else if (cx > -8 && cx < 120 && cz > -178 && cz < -98) {
           // 富力君悦酒店 & 广东全球通大厦
           podium(0, 2, 26, 22, 4.8);
