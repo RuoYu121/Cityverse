@@ -18,15 +18,15 @@ function makeCanvas(size: number) {
   return {canvas, ctx: canvas.getContext('2d')!};
 }
 
-/** Architectural glass curtain-wall color + roughness contrast maps. */
+/** Architectural glass curtain-wall color + roughness contrast maps (512x512). */
 export function createFacadeTextures(anisotropy = 4) {
-  const size = 256;
+  const size = 512;
   const {canvas: colCanvas, ctx: col} = makeCanvas(size);
   const {canvas: roughCanvas, ctx: rough} = makeCanvas(size);
 
-  col.fillStyle = '#d4e4ea';
+  col.fillStyle = '#c8dce4';
   col.fillRect(0, 0, size, size);
-  rough.fillStyle = '#383838';
+  rough.fillStyle = '#242424';
   rough.fillRect(0, 0, size, size);
 
   const cols = 8;
@@ -35,35 +35,48 @@ export function createFacadeTextures(anisotropy = 4) {
   const ch = size / rows;
 
   for (let r = 0; r < rows; r++) {
+    // Structural floor spandrel band on bottom 24% of each floor
+    const spandrelH = Math.round(ch * 0.22);
     for (let c = 0; c < cols; c++) {
       const hash = Math.sin(r * 19.3 + c * 37.7) * 0.5 + 0.5;
-      const v = Math.round(218 + hash * 18);
-      col.fillStyle = `rgb(${v - 12}, ${v}, ${Math.min(255, v + 6)})`;
-      col.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      const shade = Math.round(175 + hash * 44);
+      const x0 = c * cw + 3;
+      const y0 = r * ch + 3;
+      const gw = cw - 6;
+      const gh = ch - spandrelH - 4;
 
-      // Subtle vertical sky reflection gradient per pane
-      const grad = col.createLinearGradient(0, r * ch, 0, (r + 1) * ch);
-      grad.addColorStop(0, 'rgba(255,255,255,0.1)');
-      grad.addColorStop(1, 'rgba(12,34,48,0.08)');
+      // Sky-tinted glass pane gradient
+      const grad = col.createLinearGradient(0, y0, 0, y0 + gh);
+      grad.addColorStop(0, `rgb(${shade - 26}, ${shade}, ${Math.min(255, shade + 18)})`);
+      grad.addColorStop(0.55, `rgb(${shade - 38}, ${shade - 12}, ${Math.min(255, shade + 8)})`);
+      grad.addColorStop(1, `rgb(${Math.max(40, shade - 62)}, ${Math.max(55, shade - 35)}, ${Math.max(70, shade - 18)})`);
       col.fillStyle = grad;
-      col.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      col.fillRect(x0, y0, gw, gh);
 
-      const rv = Math.round(48 + hash * 18);
+      // Subtle interior curtain/blind variation for architectural depth
+      if (hash > 0.62) {
+        col.fillStyle = 'rgba(244, 232, 206, 0.24)';
+        col.fillRect(x0, y0, gw, gh * (0.28 + (hash - 0.62) * 0.9));
+      }
+
+      const rv = Math.round(28 + hash * 18);
       rough.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rough.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      rough.fillRect(x0, y0, gw, gh);
     }
+
+    // Dark opaque structural slab spandrel per floor
+    col.fillStyle = '#485d68';
+    col.fillRect(0, (r + 1) * ch - spandrelH, size, spandrelH);
+    rough.fillStyle = '#b0b0b0';
+    rough.fillRect(0, (r + 1) * ch - spandrelH, size, spandrelH);
   }
 
-  // Softer mullions & spandrel bands to prevent grazing-angle moire shimmer
-  col.fillStyle = 'rgba(155, 178, 188, 0.55)';
-  rough.fillStyle = '#848484';
+  // Crisp metallic vertical mullions
+  col.fillStyle = 'rgba(205, 220, 226, 0.72)';
+  rough.fillStyle = '#8e8e8e';
   for (let c = 0; c <= cols; c++) {
-    col.fillRect(c * cw - 1, 0, 2, size);
-    rough.fillRect(c * cw - 1, 0, 2, size);
-  }
-  for (let r = 0; r <= rows; r++) {
-    col.fillRect(0, r * ch - 1.5, size, 3);
-    rough.fillRect(0, r * ch - 1.5, size, 3);
+    col.fillRect(c * cw - 2, 0, 4, size);
+    rough.fillRect(c * cw - 2, 0, 4, size);
   }
 
   const map = new CanvasTexture(colCanvas);
@@ -84,11 +97,11 @@ export function createFacadeTextures(anisotropy = 4) {
   return {map, roughnessMap};
 }
 
-/** Subtle architectural limestone/concrete grain with panel seams. */
+/** Architectural travertine/precast panel cladding with floor reveals (512x512). */
 export function createStoneTexture(anisotropy = 4) {
-  const size = 256;
+  const size = 512;
   const {canvas, ctx} = makeCanvas(size);
-  ctx.fillStyle = '#ecebe2';
+  ctx.fillStyle = '#e7e2d5';
   ctx.fillRect(0, 0, size, size);
 
   const img = ctx.getImageData(0, 0, size, size);
@@ -97,9 +110,11 @@ export function createStoneTexture(anisotropy = 4) {
     const x = i % size;
     const y = (i / size) | 0;
     const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-    const grain = ((n - Math.floor(n)) - 0.5) * 10;
-    const seam = x % 64 < 1 || y % 32 < 1 ? -8 : 0;
-    const delta = grain + seam;
+    const grain = ((n - Math.floor(n)) - 0.5) * 9;
+    const seamH = y % 64 < 3 ? -14 : 0;
+    const seamV = x % 64 < 2 ? -9 : 0;
+    const bandTone = ((Math.floor(x / 64) + Math.floor(y / 64)) % 2 === 0 ? 3 : -3);
+    const delta = grain + seamH + seamV + bandTone;
     d[i * 4] = Math.max(0, Math.min(255, d[i * 4] + delta));
     d[i * 4 + 1] = Math.max(0, Math.min(255, d[i * 4 + 1] + delta));
     d[i * 4 + 2] = Math.max(0, Math.min(255, d[i * 4 + 2] + delta));

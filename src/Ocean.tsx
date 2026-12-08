@@ -21,6 +21,7 @@ const SEA_LEVEL = -1.2;
 const SEA_SIZE = 24000;
 const FOLLOW_STEP = 128;
 const COAST_EXTENT = 280;
+const SEAWALL_Z = 204;
 
 const OCEAN_VERTEX = /* glsl */ `
   varying vec3 vWorldPos;
@@ -36,6 +37,7 @@ const OCEAN_FRAGMENT = /* glsl */ `
   uniform float uDaylight;
   uniform float uTwilight;
   uniform float uCoastExtent;
+  uniform float uTianheMode;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uSkyHorizon;
@@ -46,31 +48,30 @@ const OCEAN_FRAGMENT = /* glsl */ `
 
   varying vec3 vWorldPos;
 
-  // Non-periodic multi-directional wave height & gradient (zero tiling moire)
+  // Non-periodic multi-directional wave height & gradient with strong distance attenuation
   vec3 waveNormal(vec2 p, float t, float dist) {
-    float fade = exp(-dist * 0.0024);
+    float fade = exp(-dist * 0.0042);
     vec2 grad = vec2(0.0);
 
-    // 5 irrational-ratio wave octaves with stronger high-freq distance attenuation
     vec2 d1 = vec2(0.86, 0.51);
-    float ph1 = dot(p, d1) * 0.092 + t * 1.15;
-    grad += d1 * cos(ph1) * 0.055;
+    float ph1 = dot(p, d1) * 0.085 + t * 1.05;
+    grad += d1 * cos(ph1) * 0.038;
 
     vec2 d2 = vec2(-0.62, 0.78);
-    float ph2 = dot(p, d2) * 0.147 - t * 0.92;
-    grad += d2 * cos(ph2) * 0.042;
+    float ph2 = dot(p, d2) * 0.135 - t * 0.85;
+    grad += d2 * cos(ph2) * 0.028 * exp(-dist * 0.0055);
 
     vec2 d3 = vec2(0.31, -0.95);
-    float ph3 = dot(p, d3) * 0.231 + t * 1.48;
-    grad += d3 * cos(ph3) * 0.026 * exp(-dist * 0.0042);
+    float ph3 = dot(p, d3) * 0.215 + t * 1.32;
+    grad += d3 * cos(ph3) * 0.016 * exp(-dist * 0.012);
 
     vec2 d4 = vec2(-0.94, -0.34);
-    float ph4 = dot(p, d4) * 0.379 - t * 1.85;
-    grad += d4 * cos(ph4) * 0.015 * exp(-dist * 0.0068);
+    float ph4 = dot(p, d4) * 0.345 - t * 1.65;
+    grad += d4 * cos(ph4) * 0.009 * exp(-dist * 0.018);
 
     vec2 d5 = vec2(0.49, 0.87);
-    float ph5 = dot(p, d5) * 0.613 + t * 2.35;
-    grad += d5 * cos(ph5) * 0.009 * exp(-dist * 0.011);
+    float ph5 = dot(p, d5) * 0.525 + t * 2.05;
+    grad += d5 * cos(ph5) * 0.005 * exp(-dist * 0.028);
 
     grad *= fade;
     return normalize(vec3(-grad.x, 1.0, -grad.y));
@@ -86,10 +87,10 @@ const OCEAN_FRAGMENT = /* glsl */ `
     vec2 uv = (vWorldPos.xz / uCoastExtent) * 0.5 + 0.5;
     float inBounds = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
     vec4 coastSample = texture2D(uCoastMap, clamp(uv, 0.0, 1.0));
-    float coastDist = mix(1.0, coastSample.r, inBounds); // 0 at shore, 1 at >= 42m
+    float coastDist = mix(1.0, coastSample.r, inBounds);
 
-    // Shallow turquoise near coast blending to deep ocean slate-teal
-    float shallowFactor = smoothstep(0.65, 0.04, coastDist);
+    // Shallow turquoise near coast blending to deep water slate-teal
+    float shallowFactor = smoothstep(0.62, 0.04, coastDist);
     vec3 waterBase = mix(uDeepColor, uShallowColor, shallowFactor);
 
     // Fresnel sky reflection
@@ -97,23 +98,25 @@ const OCEAN_FRAGMENT = /* glsl */ `
     float fresnel = 0.03 + 0.97 * pow(max(1.0 - cosTheta, 1e-4), 4.2);
     vec3 R = reflect(-V, N);
     vec3 skyReflect = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.4, 0.0, 1.0));
-    vec3 color = mix(waterBase, skyReflect, fresnel * 0.78);
+    vec3 color = mix(waterBase, skyReflect, fresnel * 0.72);
 
-    // Sun / moon specular glitter path
+    // Distance-filtered smooth sun / moon specular highlight (no aliasing shimmer)
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
     float nh = max(dot(N, H), 1e-4);
-    float spec = pow(nh, mix(110.0, 190.0, uDaylight));
-    float broadSpec = pow(nh, 22.0) * 0.14;
-    float sunGlow = mix(0.28, 1.25, uDaylight) + uTwilight * 0.65;
-    color += uSunColor * (spec * 1.35 + broadSpec) * sunGlow * exp(-dist * 0.0009);
+    float specExp = max(mix(28.0, 68.0, uDaylight) * exp(-dist * 0.0018), 14.0);
+    float spec = pow(nh, specExp);
+    float broadSpec = pow(nh, 16.0) * 0.12;
+    float sunGlow = mix(0.24, 1.05, uDaylight) + uTwilight * 0.55;
+    color += uSunColor * (spec * 0.72 + broadSpec) * sunGlow * exp(-dist * 0.0011);
 
-    // Gentle animated shoreline foam along island perimeter
-    float waveBreak = sin(coastDist * 38.0 - uTime * 1.9 + sin(vWorldPos.x * 0.08 + vWorldPos.z * 0.07) * 1.4);
-    float foamBand = smoothstep(0.16, 0.015, coastDist) * smoothstep(0.35, 0.95, waveBreak) * inBounds;
-    float shoreEdge = smoothstep(0.055, 0.0, coastDist) * inBounds * 0.65;
+    // Gentle animated shoreline foam (restricted south of seawall in Tianhe mode)
+    float foamMask = mix(1.0, smoothstep(202.0, 206.0, vWorldPos.z), uTianheMode);
+    float waveBreak = sin(coastDist * 32.0 - uTime * 1.65 + sin(vWorldPos.x * 0.07 + vWorldPos.z * 0.06) * 1.2);
+    float foamBand = smoothstep(0.18, 0.02, coastDist) * smoothstep(0.4, 0.95, waveBreak) * inBounds;
+    float shoreEdge = smoothstep(0.06, 0.0, coastDist) * inBounds * 0.45;
     vec3 foamColor = mix(vec3(0.45, 0.62, 0.72), vec3(0.92, 0.97, 0.99), 0.35 + 0.65 * uDaylight);
-    color = mix(color, foamColor, clamp((foamBand * 0.45 + shoreEdge) * (1.0 - coastSample.g * 0.5), 0.0, 0.75));
+    color = mix(color, foamColor, clamp((foamBand * 0.38 + shoreEdge) * (1.0 - coastSample.g * 0.5) * foamMask, 0.0, 0.65));
 
     // Seamless horizon fog blend
     float fogFactor = smoothstep(520.0, 1380.0, dist);
@@ -469,6 +472,7 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       uDaylight: {value: 0.7},
       uTwilight: {value: 0},
       uCoastExtent: {value: COAST_EXTENT},
+      uTianheMode: {value: mapId === 'tianhe' ? 1 : 0},
       uSunDir: {value: new Vector3(-0.3, 0.75, 0.55)},
       uSunColor: {value: new Color('#fff3d9')},
       uSkyHorizon: {value: new Color('#7ab3c4')},
@@ -477,18 +481,20 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       uShallowColor: {value: new Color('#2d9398')},
       uCoastMap: {value: coastMap},
     }),
-    [coastMap],
+    [coastMap, mapId],
   );
 
   const shaderRef = useRef<ShaderMaterial>(null);
 
   useFrame(({camera}, delta) => {
-    ref.current!.position.set(
-      Math.floor(camera.position.x / FOLLOW_STEP) * FOLLOW_STEP,
-      SEA_LEVEL,
-      Math.floor(camera.position.z / FOLLOW_STEP) * FOLLOW_STEP,
-    );
     const state = useCity.getState();
+    if (ref.current && state.mapId !== 'tianhe') {
+      ref.current.position.set(
+        Math.floor(camera.position.x / FOLLOW_STEP) * FOLLOW_STEP,
+        SEA_LEVEL,
+        Math.floor(camera.position.z / FOLLOW_STEP) * FOLLOW_STEP,
+      );
+    }
     const day = dayState(state.dayElapsed, state.daylightMode);
     const atm = dayAtmosphere(day.hour);
     if (!reducedMotion && state.running) {
@@ -534,26 +540,32 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
 
   return (
     <>
-      <mesh
-        name="infinite-ocean"
-        ref={ref}
-        position={[0, SEA_LEVEL, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        frustumCulled={false}
-      >
-        <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
-        <shaderMaterial
-          ref={shaderRef}
-          vertexShader={OCEAN_VERTEX}
-          fragmentShader={OCEAN_FRAGMENT}
-          uniforms={uniforms}
-        />
-      </mesh>
       {mapId === 'tianhe' ? (
         <>
-          {/* Northern / Western / Eastern urban plain behind Linjiang Ave (z <= 205), keeping South open as Pearl River */}
-          <mesh ref={groundRef} position={[0, SEA_LEVEL + 0.08, -1100]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow frustumCulled={false}>
-            <planeGeometry args={[6000, 2610]} />
+          {/* Non-overlapping split at SEAWALL_Z (z = 204): zero Z-fighting anywhere */}
+          <mesh
+            name="pearl-river-water"
+            position={[0, SEA_LEVEL, SEAWALL_Z + 6000]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            frustumCulled={false}
+          >
+            <planeGeometry args={[16000, 12000]} />
+            <shaderMaterial
+              ref={shaderRef}
+              vertexShader={OCEAN_VERTEX}
+              fragmentShader={OCEAN_FRAGMENT}
+              uniforms={uniforms}
+            />
+          </mesh>
+          <mesh
+            ref={groundRef}
+            name="tianhe-metropolitan-ground"
+            position={[0, SEA_LEVEL, SEAWALL_Z - 6000]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            frustumCulled={false}
+          >
+            <planeGeometry args={[16000, 12000]} />
             <meshStandardMaterial color="#586962" roughness={0.95} metalness={0.02} />
           </mesh>
           <PearlRiverCruises reducedMotion={reducedMotion} />
@@ -561,6 +573,21 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
         </>
       ) : (
         <>
+          <mesh
+            name="infinite-ocean"
+            ref={ref}
+            position={[0, SEA_LEVEL, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            frustumCulled={false}
+          >
+            <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
+            <shaderMaterial
+              ref={shaderRef}
+              vertexShader={OCEAN_VERTEX}
+              fragmentShader={OCEAN_FRAGMENT}
+              uniforms={uniforms}
+            />
+          </mesh>
           <CoastalBoats reducedMotion={reducedMotion} />
           <CoastalLighthouse reducedMotion={reducedMotion} />
         </>

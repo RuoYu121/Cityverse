@@ -1,4 +1,5 @@
 import {BufferGeometry, CylinderGeometry, ExtrudeGeometry, Shape} from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type VehicleClass = 'sedan' | 'suv' | 'van' | 'bus';
 
@@ -19,8 +20,8 @@ export type VehicleClassSpec = {
 function makeProfile(
   pts: ReadonlyArray<readonly [number, number]>,
   width: number,
-  bevelSize = 0.06,
-  bevelThickness = 0.06,
+  bevelSize = 0.05,
+  bevelThickness = 0.05,
 ): BufferGeometry {
   const shape = new Shape();
   shape.moveTo(pts[0][0], pts[0][1]);
@@ -45,224 +46,278 @@ function makeProfile(
   return geo;
 }
 
+function combine(parts: BufferGeometry[]): BufferGeometry {
+  const nonIndexed = parts.map(g => (g.index ? g.toNonIndexed() : g));
+  const merged = mergeGeometries(nonIndexed)!;
+  parts.forEach(g => g.dispose());
+  nonIndexed.forEach(g => g.dispose());
+  return merged;
+}
+
 export function createVehicleGeometrySet() {
-  // 1. Sedan (3.45m sleek fastback silhouette)
+  // 1. Sedan (3.76m sleek fastback: lower body stops at y=0.72 so wrap-around glass cabin is 100% exposed)
   const sedanBody = makeProfile(
     [
-      [-1.65, 0.22],
-      [1.64, 0.22],
-      [1.68, 0.44],
-      [1.56, 0.64],
-      [0.72, 0.72],
-      [0.24, 1.06],
-      [-0.78, 1.06],
-      [-1.32, 0.76],
-      [-1.64, 0.70],
-      [-1.68, 0.42],
+      [-1.80, 0.24],
+      [1.76, 0.24],
+      [1.84, 0.44],
+      [1.68, 0.66],
+      [0.82, 0.74],
+      [-1.34, 0.74],
+      [-1.78, 0.70],
+      [-1.84, 0.44],
     ],
-    1.62,
-    0.06,
-    0.08,
+    1.74,
+    0.05,
+    0.07,
   );
   const sedanCabin = makeProfile(
     [
-      [-1.12, 0.74],
-      [0.64, 0.74],
-      [0.22, 1.02],
-      [-0.74, 1.02],
+      [-1.22, 0.72],
+      [0.74, 0.72],
+      [0.24, 1.14],
+      [-0.82, 1.14],
     ],
-    1.38,
+    1.54,
     0.03,
-    0.05,
+    0.04,
   );
-  const sedanSpoiler = makeProfile(
-    [
-      [-1.64, 0.72],
-      [-1.44, 0.72],
-      [-1.48, 0.80],
-      [-1.66, 0.80],
-    ],
-    1.42,
-    0.015,
-    0.02,
-  );
+  const sedanAccent = combine([
+    // Sculpted painted roof cap sitting flush on top of the exposed glass greenhouse
+    makeProfile(
+      [
+        [-0.86, 1.12],
+        [0.26, 1.12],
+        [0.14, 1.21],
+        [-0.74, 1.21],
+      ],
+      1.44,
+      0.02,
+      0.03,
+    ),
+    // Sporty rear lip spoiler
+    makeProfile(
+      [
+        [-1.78, 0.74],
+        [-1.56, 0.74],
+        [-1.60, 0.83],
+        [-1.80, 0.83],
+      ],
+      1.50,
+      0.015,
+      0.02,
+    ),
+  ]);
 
-  // 2. SUV (3.55m sculpted upright silhouette + roof rails)
+  // 2. SUV (3.84m bold crossover: lower body stops at y=0.84, exposed upright glass greenhouse above)
   const suvBody = makeProfile(
     [
-      [-1.70, 0.24],
-      [1.68, 0.24],
-      [1.72, 0.50],
-      [1.60, 0.78],
-      [0.74, 0.84],
-      [0.34, 1.28],
-      [-1.28, 1.28],
+      [-1.84, 0.26],
+      [1.82, 0.26],
+      [1.90, 0.52],
+      [1.74, 0.80],
+      [0.86, 0.86],
       [-1.66, 0.86],
-      [-1.72, 0.52],
+      [-1.88, 0.54],
     ],
-    1.70,
+    1.84,
     0.06,
     0.08,
   );
   const suvCabin = makeProfile(
     [
-      [-1.48, 0.84],
-      [0.66, 0.84],
-      [0.30, 1.22],
-      [-1.22, 1.22],
+      [-1.54, 0.84],
+      [0.78, 0.84],
+      [0.36, 1.36],
+      [-1.34, 1.36],
     ],
-    1.48,
+    1.62,
     0.03,
-    0.05,
+    0.04,
   );
-  const suvRails = makeProfile(
-    [
-      [-1.15, 1.32],
-      [0.22, 1.32],
-      [0.16, 1.39],
-      [-1.10, 1.39],
-    ],
-    1.16,
-    0.015,
-    0.02,
-  );
+  const suvAccent = combine([
+    makeProfile(
+      [
+        [-1.38, 1.34],
+        [0.38, 1.34],
+        [0.28, 1.43],
+        [-1.28, 1.43],
+      ],
+      1.52,
+      0.02,
+      0.03,
+    ),
+    makeProfile(
+      [
+        [-1.18, 1.43],
+        [0.20, 1.43],
+        [0.14, 1.51],
+        [-1.12, 1.51],
+      ],
+      1.20,
+      0.015,
+      0.02,
+    ),
+  ]);
 
-  // 3. Van / EV Shuttle (3.7m aerodynamic urban van)
+  // 3. Van / EV Shuttle (4.0m aerodynamic MPV/van with sloped panorama windshield & roof pod)
   const vanBody = makeProfile(
     [
-      [-1.78, 0.22],
-      [1.76, 0.22],
-      [1.82, 0.54],
-      [1.66, 0.94],
-      [1.06, 1.44],
-      [-1.58, 1.44],
-      [-1.78, 1.02],
-      [-1.80, 0.48],
+      [-1.92, 0.24],
+      [1.90, 0.24],
+      [1.98, 0.54],
+      [1.78, 0.90],
+      [-1.78, 0.90],
+      [-1.94, 0.52],
     ],
-    1.70,
+    1.84,
     0.06,
-    0.08,
+    0.07,
   );
   const vanCabin = makeProfile(
     [
-      [-1.54, 0.86],
-      [1.56, 0.86],
-      [1.04, 1.38],
-      [-1.44, 1.38],
+      [-1.68, 0.88],
+      [1.68, 0.88],
+      [1.12, 1.50],
+      [-1.56, 1.50],
     ],
-    1.54,
+    1.68,
     0.025,
     0.04,
   );
-  const vanRack = makeProfile(
-    [
-      [-1.2, 1.48],
-      [0.5, 1.48],
-      [0.44, 1.56],
-      [-1.14, 1.56],
-    ],
-    1.18,
-    0.015,
-    0.02,
-  );
+  const vanAccent = combine([
+    makeProfile(
+      [
+        [-1.60, 1.48],
+        [1.14, 1.48],
+        [1.04, 1.58],
+        [-1.52, 1.58],
+      ],
+      1.58,
+      0.02,
+      0.03,
+    ),
+    makeProfile(
+      [
+        [-1.24, 1.58],
+        [0.52, 1.58],
+        [0.44, 1.67],
+        [-1.18, 1.67],
+      ],
+      1.22,
+      0.015,
+      0.02,
+    ),
+  ]);
 
-  // 4. City Bus (4.45m chamfered transit coach + panoramic glass + rooftop battery pod)
+  // 4. City Bus (4.86m panoramic transit coach: lower apron to 0.92, tall wrap-around glass 0.90..1.72, roof cap + battery pod)
   const busBody = makeProfile(
     [
-      [-2.16, 0.22],
-      [2.14, 0.22],
-      [2.20, 0.58],
-      [2.16, 1.66],
-      [1.96, 1.78],
-      [-2.04, 1.78],
-      [-2.18, 1.62],
-      [-2.18, 0.50],
+      [-2.36, 0.24],
+      [2.34, 0.24],
+      [2.42, 0.58],
+      [2.34, 0.92],
+      [-2.34, 0.92],
+      [-2.40, 0.54],
     ],
-    1.80,
-    0.06,
+    1.94,
+    0.05,
     0.07,
   );
   const busCabin = makeProfile(
     [
-      [-1.96, 0.88],
-      [2.04, 0.88],
-      [2.02, 1.58],
-      [-1.96, 1.58],
+      [-2.22, 0.90],
+      [2.26, 0.90],
+      [2.16, 1.72],
+      [-2.20, 1.72],
     ],
-    1.72,
-    0.02,
-    0.03,
-  );
-  const busPod = makeProfile(
-    [
-      [-1.35, 1.82],
-      [0.95, 1.82],
-      [0.82, 1.98],
-      [-1.22, 1.98],
-    ],
-    1.12,
+    1.84,
     0.025,
-    0.03,
+    0.035,
   );
+  const busAccent = combine([
+    makeProfile(
+      [
+        [-2.24, 1.70],
+        [2.20, 1.70],
+        [2.06, 1.88],
+        [-2.14, 1.88],
+      ],
+      1.86,
+      0.03,
+      0.04,
+    ),
+    makeProfile(
+      [
+        [-1.42, 1.88],
+        [1.05, 1.88],
+        [0.92, 2.08],
+        [-1.30, 2.08],
+      ],
+      1.18,
+      0.025,
+      0.03,
+    ),
+  ]);
 
-  // Shared detailed wheels (tire + alloy hubcap)
-  const wheelTireGeo = new CylinderGeometry(0.33, 0.33, 0.22, 14);
+  // Detailed wheels (deep dark tire + bright alloy rim protruding noticeably)
+  const wheelTireGeo = new CylinderGeometry(0.36, 0.36, 0.24, 14);
   wheelTireGeo.rotateZ(Math.PI / 2);
-  const wheelRimGeo = new CylinderGeometry(0.19, 0.19, 0.24, 10);
+  const wheelRimGeo = new CylinderGeometry(0.22, 0.22, 0.26, 10);
   wheelRimGeo.rotateZ(Math.PI / 2);
 
   const classes: Record<VehicleClass, VehicleClassSpec> = {
     sedan: {
-      width: 1.74,
-      length: 3.48,
-      roofY: 1.12,
-      wheelX: 0.80,
-      wheelZ: 1.06,
-      wheelR: 0.32,
-      lightY: 0.52,
-      headSpread: 0.56,
-      bodyGeo: sedanBody,
-      cabinGeo: sedanCabin,
-      accentGeo: sedanSpoiler,
-    },
-    suv: {
-      width: 1.82,
-      length: 3.56,
-      roofY: 1.38,
-      wheelX: 0.84,
-      wheelZ: 1.10,
-      wheelR: 0.35,
-      lightY: 0.62,
-      headSpread: 0.58,
-      bodyGeo: suvBody,
-      cabinGeo: suvCabin,
-      accentGeo: suvRails,
-    },
-    van: {
       width: 1.82,
       length: 3.74,
-      roofY: 1.54,
-      wheelX: 0.84,
-      wheelZ: 1.16,
-      wheelR: 0.34,
-      lightY: 0.60,
+      roofY: 1.24,
+      wheelX: 0.85,
+      wheelZ: 1.14,
+      wheelR: 0.35,
+      lightY: 0.54,
       headSpread: 0.58,
+      bodyGeo: sedanBody,
+      cabinGeo: sedanCabin,
+      accentGeo: sedanAccent,
+    },
+    suv: {
+      width: 1.90,
+      length: 3.82,
+      roofY: 1.50,
+      wheelX: 0.89,
+      wheelZ: 1.18,
+      wheelR: 0.38,
+      lightY: 0.62,
+      headSpread: 0.62,
+      bodyGeo: suvBody,
+      cabinGeo: suvCabin,
+      accentGeo: suvAccent,
+    },
+    van: {
+      width: 1.90,
+      length: 3.98,
+      roofY: 1.66,
+      wheelX: 0.89,
+      wheelZ: 1.22,
+      wheelR: 0.37,
+      lightY: 0.60,
+      headSpread: 0.62,
       bodyGeo: vanBody,
       cabinGeo: vanCabin,
-      accentGeo: vanRack,
+      accentGeo: vanAccent,
     },
     bus: {
-      width: 1.92,
-      length: 4.50,
-      roofY: 1.98,
-      wheelX: 0.89,
-      wheelZ: 1.42,
-      wheelR: 0.38,
-      lightY: 0.58,
-      headSpread: 0.64,
+      width: 2.00,
+      length: 4.84,
+      roofY: 2.10,
+      wheelX: 0.94,
+      wheelZ: 1.52,
+      wheelR: 0.41,
+      lightY: 0.62,
+      headSpread: 0.68,
       bodyGeo: busBody,
       cabinGeo: busCabin,
-      accentGeo: busPod,
+      accentGeo: busAccent,
     },
   };
 

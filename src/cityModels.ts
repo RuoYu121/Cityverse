@@ -4,9 +4,9 @@ import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './ge
 import {buildTianheScene} from './maps/tianheModels';
 import type {CitySceneData,MapId} from './maps/types';
 
-export type Kind='box'|'stone'|'glass'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
+export type Kind='box'|'stone'|'glass'|'chamferTower'|'pitchedRoof'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
-export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],asphalt:[],asphaltDisc:[],glow:[],glowCool:[],lamp:[],beacon:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],foliageWarm:[],water:[],canopy:[],arch:[]};
+export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],chamferTower:[],pitchedRoof:[],asphalt:[],asphaltDisc:[],glow:[],glowCool:[],lamp:[],beacon:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],foliageWarm:[],water:[],canopy:[],arch:[]};
 export const citySurfaces=surfaces.slice();
 export const buildingFootprints:Array<{parcelId:number;points:{x:number;z:number}[]}>=[];
 const C={stone:'#dcd8cb',light:'#eeeae0',edge:'#b8bdb2',glass:'#3a7f90',steel:'#3e5460',plinth:'#2b3c46',paving:'#8d9c92',path:'#c6baa2',gold:'#c4a46a',wood:'#a6825c'};
@@ -191,13 +191,14 @@ function garden(x:number,z:number,index:number){
 
 function residential(x:number,z:number,variant:number){
  for(const side of [-1,1]){
-  const bx=x+side*6,h=side===1?16:21,bz=z-3;
-  stone(bx,1.1,bz,9.3,.6,16.3,C.plinth);
-  stone(bx,.8+h/2,bz,9,h,16,variant%2?'#cbc8b9':'#d7d3c4');
+  const bx=x+side*6,h=side===1?16:22,bz=z-3;
+  stone(bx,1.1,bz,9.4,.7,16.4,C.plinth);
+  stone(bx,.8+h/2,bz,9,h,16,variant%2?'#c5bfa8':'#d2cbb7');
   for(let y=3;y<h;y+=3){
-   for(const front of [-1,1]){glass(bx,y,bz+front*8.03,7,1.8,.08,'#5c8e92');stone(bx,y-.95,bz+front*8.7,9,.22,1.6,C.light);glass(bx,y-.3,bz+front*9.4,8.6,.7,.07,'#73aeb8');}
+   for(const front of [-1,1]){glass(bx,y,bz+front*8.03,7.2,1.9,.1,'#3b6e78');stone(bx,y-.95,bz+front*8.7,9,.22,1.6,C.light);glass(bx,y-.3,bz+front*9.4,8.6,.7,.07,'#73aeb8');}
   }
-  roofGarden(bx,bz,h+1,7,13);
+  stone(bx,h+1.0,bz,9.5,.45,16.5,C.steel);
+  roofGarden(bx,bz,h+1.3,7,13);
  }
  box(x,.85,z+10,23,.1,6,C.path);planter(x,z+10,5,3);tree(x,z+10,.9,1);bench(x-8,z+11);bench(x+8,z+11);
 }

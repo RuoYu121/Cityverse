@@ -248,6 +248,30 @@ function SkyDome({reducedMotion}: {reducedMotion: boolean}) {
 function Shape({kind}: {kind: Kind}) {
   const geometry = useMemo(() => {
     if (kind === 'stone') return new RoundedBoxGeometry(1, 1, 1, 2, 0.035);
+    if (kind === 'chamferTower') {
+      const c = 0.14;
+      const shape = new ThreeShape();
+      shape.moveTo(-0.5 + c, -0.5);
+      shape.lineTo(0.5 - c, -0.5);
+      shape.lineTo(0.5, -0.5 + c);
+      shape.lineTo(0.5, 0.5 - c);
+      shape.lineTo(0.5 - c, 0.5);
+      shape.lineTo(-0.5 + c, 0.5);
+      shape.lineTo(-0.5, 0.5 - c);
+      shape.lineTo(-0.5, -0.5 + c);
+      shape.closePath();
+      const g = new ExtrudeGeometry(shape, {depth: 1, bevelEnabled: false, steps: 1});
+      g.translate(0, 0, -0.5);
+      g.rotateX(-Math.PI / 2);
+      g.computeVertexNormals();
+      return g;
+    }
+    if (kind === 'pitchedRoof') {
+      const g = new ConeGeometry(0.72, 1, 4);
+      g.rotateY(Math.PI / 4);
+      g.computeVertexNormals();
+      return g;
+    }
     if (kind === 'canopy')
       return new CylinderGeometry(1, 1, 1, 28, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
     if (kind === 'arch') return new TorusGeometry(1, 0.018, 4, 32, Math.PI);
@@ -351,7 +375,7 @@ const StaticBatch = memo(function StaticBatch({
     mesh.computeBoundingSphere();
   }, [parts, dummy, yaw, axis]);
 
-  const glazing = ['glass', 'glassCylinder', 'canopy'].includes(kind);
+  const glazing = ['glass', 'glassCylinder', 'chamferTower', 'canopy'].includes(kind);
   const emissiveKind = ['glow', 'glowCool', 'lamp', 'beacon'].includes(kind);
   const isAsphalt = kind === 'asphalt' || kind === 'asphaltDisc';
 
@@ -381,6 +405,8 @@ const StaticBatch = memo(function StaticBatch({
           envMapIntensity={1.25}
           side={kind === 'canopy' ? DoubleSide : undefined}
         />
+      ) : kind === 'pitchedRoof' ? (
+        <meshStandardMaterial roughness={0.62} metalness={0.14} />
       ) : kind === 'water' ? (
         <meshPhysicalMaterial roughness={0.1} metalness={0.28} clearcoat={1} clearcoatRoughness={0.08} />
       ) : isAsphalt ? (
@@ -424,7 +450,16 @@ const SurfaceBatch = memo(function SurfaceBatch({kind, surfaces}: {kind: Surface
   if (kind === 'water') {
     return (
       <mesh geometry={geometry} receiveShadow>
-        <meshPhysicalMaterial vertexColors roughness={0.14} metalness={0.12} clearcoat={0.72} clearcoatRoughness={0.08} />
+        <meshPhysicalMaterial
+          vertexColors
+          roughness={0.12}
+          metalness={0.16}
+          clearcoat={0.78}
+          clearcoatRoughness={0.08}
+          polygonOffset
+          polygonOffsetFactor={-2}
+          polygonOffsetUnits={-2}
+        />
       </mesh>
     );
   }
@@ -841,6 +876,8 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
   });
   const wheelTires = useRef<InstancedMesh>(null);
   const wheelRims = useRef<InstancedMesh>(null);
+  const carShadows = useRef<InstancedMesh>(null);
+  const carShadowMat = useRef<MeshBasicMaterial>(null);
   const head = useRef<InstancedMesh>(null);
   const tail = useRef<InstancedMesh>(null);
   const headCones = useRef<InstancedMesh>(null);
@@ -856,19 +893,40 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
   });
   const trafficBounds = useMemo(() => new Sphere(new Vector3(), 360), []);
   const headlightTex = useMemo(() => createHeadlightBeamTexture(), []);
+  const shadowTex = useMemo(() => {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = ((x + 0.5) / size) * 2 - 1;
+        const v = ((y + 0.5) / size) * 2 - 1;
+        const d = Math.hypot(u * 1.15, v * 0.95);
+        const a = Math.max(0, 1 - d) ** 1.75;
+        const i = (y * size + x) * 4;
+        data[i] = 8;
+        data[i + 1] = 16;
+        data[i + 2] = 22;
+        data[i + 3] = Math.round(a * 225);
+      }
+    }
+    const tex = new DataTexture(data, size, size, RGBAFormat);
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
   const coneGeo = useMemo(() => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
   useEffect(
     () => () => {
       headlightTex.dispose();
+      shadowTex.dispose();
       coneGeo.dispose();
     },
-    [headlightTex, coneGeo],
+    [headlightTex, shadowTex, coneGeo],
   );
 
   const colors = useMemo(() => VEHICLE_COLORS.map(c => new Color(c)), []);
   const busColor = useMemo(() => new Color('#58b4ff'), []);
-  const cabinTint = useMemo(() => new Color('#1d394a'), []);
-  const roofTint = useMemo(() => new Color('#cad9e0'), []);
+  const cabinTint = useMemo(() => new Color('#1c384a'), []);
+  const roofTint = useMemo(() => new Color('#dce6ea'), []);
   const busGlowTint = useMemo(() => new Color(1.4, 1.25, 0.9), []);
   const signalColors = useMemo(
     () => ({
@@ -997,7 +1055,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     const classCount: Record<VehicleClass, number> = {sedan: 0, suv: 0, van: 0, bus: 0};
     let sharedCount = 0;
     let coneCount = 0;
-    const maxPerClass = 260;
+    const maxPerClass = 310;
     const maxShared = 360;
 
     const emitCar = (id: number, v: VisualCarState, s: number, isExiting: boolean) => {
@@ -1020,6 +1078,10 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
 
       if (lowQuality) return;
 
+      if (carShadows.current) {
+        place(carShadows.current, siIdx, x, 0.244, z, spec.width * 1.48 * s, 1, spec.length * 1.24 * s, angle, 0, 0);
+      }
+
       const cabinMesh = cabinRefs.current[cls];
       if (cabinMesh) {
         place(cabinMesh, ci, x, roadY, z, s, s, s, angle, pitch);
@@ -1029,7 +1091,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       const accentMesh = accentRefs.current[cls];
       if (accentMesh && spec.accentGeo) {
         place(accentMesh, ci, x, roadY, z, s, s, s, angle, pitch);
-        accentMesh.setColorAt(ci, cls === 'sedan' ? colors[v.colorIdx] : roofTint);
+        accentMesh.setColorAt(ci, cls === 'bus' ? roofTint : colors[v.colorIdx]);
       }
 
       const wScale = (spec.wheelR / 0.33) * s;
@@ -1090,6 +1152,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     }
 
     for (const [ref, mult] of [
+      [carShadows, 1],
       [wheelTires, 4],
       [wheelRims, 4],
       [head, 2],
@@ -1100,6 +1163,10 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       mesh.count = sharedCount * mult;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
+    if (carShadowMat.current) {
+      carShadowMat.current.opacity = 0.44 * (0.45 + 0.55 * day.daylight);
     }
 
     if (headCones.current && headConesMat.current) {
@@ -1165,7 +1232,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
               args={[undefined, undefined, 310]}
               frustumCulled={false}
             >
-              <meshPhysicalMaterial roughness={0.22} metalness={0.34} clearcoat={0.88} clearcoatRoughness={0.1} />
+              <meshPhysicalMaterial roughness={0.18} metalness={0.44} clearcoat={0.95} clearcoatRoughness={0.08} />
             </instancedMesh>
             {!lowQuality && (
               <>
@@ -1177,7 +1244,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                   args={[undefined, undefined, 310]}
                   frustumCulled={false}
                 >
-                  <meshPhysicalMaterial roughness={0.12} metalness={0.5} clearcoat={0.92} />
+                  <meshPhysicalMaterial roughness={0.08} metalness={0.78} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.65} />
                 </instancedMesh>
                 {spec.accentGeo && (
                   <instancedMesh
@@ -1188,7 +1255,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                     args={[undefined, undefined, 310]}
                     frustumCulled={false}
                   >
-                    <meshStandardMaterial roughness={0.38} metalness={0.4} />
+                    <meshPhysicalMaterial roughness={0.22} metalness={0.38} clearcoat={0.85} />
                   </instancedMesh>
                 )}
               </>
@@ -1198,6 +1265,9 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       })}
       {!lowQuality && (
         <>
+          <instancedMesh ref={carShadows} geometry={coneGeo} args={[undefined, undefined, 360]} frustumCulled={false} raycast={() => null}>
+            <meshBasicMaterial ref={carShadowMat} map={shadowTex} transparent opacity={0.42} depthWrite={false} />
+          </instancedMesh>
           <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 1440]} frustumCulled={false}>
             <meshStandardMaterial color="#182026" roughness={0.85} />
           </instancedMesh>
@@ -2300,7 +2370,7 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         key={String(lowQuality)}
         frameloop="demand"
         shadows={!lowQuality}
-        camera={{position: scene.cameraPresets.perspective.pos, fov: 44, near: 0.5, far: 2100}}
+        camera={{position: scene.cameraPresets.perspective.pos, fov: 44, near: 2.5, far: 1750}}
         dpr={lowQuality ? 1 : [1, 2]}
         gl={{
           antialias: true,
