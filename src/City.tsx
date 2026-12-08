@@ -57,6 +57,14 @@ import {
   type Part,
 } from './cityModels';
 import {dayAtmosphere, dayState, sunDirection, type DaylightMode} from './dayCycle';
+import {
+  createBranchedTrunkGeo,
+  createCrystalPrismGeo,
+  createFlutedTowerGeo,
+  createLayeredCrownGeo,
+  createReuleauxTowerGeo,
+  createWaveRoofGeo,
+} from './maps/cbdGeometries';
 import type {CameraPreset, CameraPresetSpec, CitySceneData, MapId} from './maps/types';
 import {CITY_HALF_EXTENT, junctionRadii, names} from './network';
 import Ocean from './Ocean';
@@ -85,6 +93,8 @@ const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+const shadowFocus = {x: 0, z: 0, dist: 260};
 
 type RoadLaneItem = (typeof edges)[number] & {
   start: {x: number; z: number};
@@ -248,6 +258,12 @@ function SkyDome({reducedMotion}: {reducedMotion: boolean}) {
 function Shape({kind}: {kind: Kind}) {
   const geometry = useMemo(() => {
     if (kind === 'stone') return new RoundedBoxGeometry(1, 1, 1, 2, 0.035);
+    if (kind === 'reuleauxTower') return createReuleauxTowerGeo();
+    if (kind === 'flutedTower') return createFlutedTowerGeo();
+    if (kind === 'crystalPrism') return createCrystalPrismGeo();
+    if (kind === 'waveRoof') return createWaveRoofGeo();
+    if (kind === 'treeTrunk') return createBranchedTrunkGeo();
+    if (kind === 'treeCrown') return createLayeredCrownGeo();
     if (kind === 'chamferTower') {
       const c = 0.14;
       const shape = new ThreeShape();
@@ -375,9 +391,10 @@ const StaticBatch = memo(function StaticBatch({
     mesh.computeBoundingSphere();
   }, [parts, dummy, yaw, axis]);
 
-  const glazing = ['glass', 'glassCylinder', 'chamferTower', 'canopy'].includes(kind);
+  const glazing = ['glass', 'glassCylinder', 'chamferTower', 'reuleauxTower', 'flutedTower', 'crystalPrism', 'canopy'].includes(kind);
   const emissiveKind = ['glow', 'glowCool', 'lamp', 'beacon'].includes(kind);
   const isAsphalt = kind === 'asphalt' || kind === 'asphaltDisc';
+  const untexturedGlass = kind === 'canopy' || kind === 'crystalPrism';
 
   return (
     <instancedMesh
@@ -396,15 +413,21 @@ const StaticBatch = memo(function StaticBatch({
         />
       ) : glazing ? (
         <meshPhysicalMaterial
-          map={kind === 'canopy' ? undefined : textures.facadeMap}
-          roughnessMap={kind === 'canopy' ? undefined : textures.facadeRough}
-          roughness={0.22}
-          metalness={0.48}
-          clearcoat={0.78}
-          clearcoatRoughness={0.14}
-          envMapIntensity={1.25}
-          side={kind === 'canopy' ? DoubleSide : undefined}
+          map={untexturedGlass ? undefined : textures.facadeMap}
+          roughnessMap={untexturedGlass ? undefined : textures.facadeRough}
+          roughness={kind === 'crystalPrism' ? 0.12 : 0.22}
+          metalness={kind === 'crystalPrism' ? 0.32 : 0.48}
+          clearcoat={0.85}
+          clearcoatRoughness={0.1}
+          envMapIntensity={1.35}
+          side={untexturedGlass ? DoubleSide : undefined}
         />
+      ) : kind === 'waveRoof' ? (
+        <meshPhysicalMaterial roughness={0.32} metalness={0.44} clearcoat={0.5} side={DoubleSide} />
+      ) : kind === 'treeTrunk' ? (
+        <meshStandardMaterial roughness={0.94} metalness={0.02} />
+      ) : kind === 'treeCrown' ? (
+        <meshStandardMaterial roughness={0.82} metalness={0.02} />
       ) : kind === 'pitchedRoof' ? (
         <meshStandardMaterial roughness={0.62} metalness={0.14} />
       ) : kind === 'water' ? (
@@ -607,8 +630,15 @@ const Lighting = memo(function Lighting({
   const dayElapsed = useCity(s => s.dayElapsed);
   const hemisphere = useRef<HemisphereLight>(null);
   const sun = useRef<DirectionalLight>(null);
+  const sunTarget = useRef<Object3D>(null);
   const fill = useRef<DirectionalLight>(null);
-  const lastShadowSunPos = useRef(new Vector3(9999, 9999, 9999));
+  const lastShadowKey = useRef('');
+
+  useEffect(() => {
+    if (sun.current && sunTarget.current) {
+      sun.current.target = sunTarget.current;
+    }
+  }, []);
 
   const palette = useMemo(
     () => ({
@@ -694,15 +724,38 @@ const Lighting = memo(function Lighting({
     }
 
     const dir = sunDirection(day.hour);
+    const maxShadowR = state.mapId === 'zhujiang' ? 320 : 220;
+    const radius = Math.max(85, Math.min(maxShadowR, shadowFocus.dist * 0.72));
+    const mapRes = lowQuality ? 2048 : 4096;
+    const texel = (2 * radius) / mapRes;
+    const tx = Math.round(shadowFocus.x / texel) * texel;
+    const tz = Math.round(shadowFocus.z / texel) * texel;
+
+    if (sunTarget.current) {
+      sunTarget.current.position.set(tx, 0, tz);
+      sunTarget.current.updateMatrixWorld();
+    }
+
     const sunPos = sun.current!.position;
-    const targetSunX = dir[0] * 260;
-    const targetSunY = dir[1] * 260;
-    const targetSunZ = dir[2] * 260;
+    const targetSunX = tx + dir[0] * 340;
+    const targetSunY = dir[1] * 340;
+    const targetSunZ = tz + dir[2] * 340;
     sunPos.x += (targetSunX - sunPos.x) * alpha;
     sunPos.y += (targetSunY - sunPos.y) * alpha;
     sunPos.z += (targetSunZ - sunPos.z) * alpha;
-    if (sunPos.distanceTo(lastShadowSunPos.current) > 2.0) {
-      lastShadowSunPos.current.copy(sunPos);
+
+    const cam = sun.current!.shadow.camera;
+    if (Math.abs(cam.right - radius) > texel) {
+      cam.left = -radius;
+      cam.right = radius;
+      cam.top = radius;
+      cam.bottom = -radius;
+      cam.updateProjectionMatrix();
+    }
+
+    const sKey = `${Math.round(sunPos.x * 2)},${Math.round(sunPos.y * 2)},${Math.round(sunPos.z * 2)},${Math.round(tx)},${Math.round(tz)},${Math.round(radius)}`;
+    if (sKey !== lastShadowKey.current) {
+      lastShadowKey.current = sKey;
       gl.shadowMap.needsUpdate = true;
     }
 
@@ -727,23 +780,24 @@ const Lighting = memo(function Lighting({
 
   return (
     <>
+      <object3D ref={sunTarget} />
       <hemisphereLight name="ambient-sky" ref={hemisphere} args={['#cfeaf2', '#586b66', 0.85]} />
       <directionalLight
         name="sun-light"
         ref={sun}
         castShadow
-        position={[-145, 245, 128]}
+        position={[-145, 290, 128]}
         intensity={2.4}
         color="#fff3dc"
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-290}
-        shadow-camera-right={290}
-        shadow-camera-top={290}
-        shadow-camera-bottom={-290}
+        shadow-mapSize={lowQuality ? [2048, 2048] : [4096, 4096]}
+        shadow-camera-left={-280}
+        shadow-camera-right={280}
+        shadow-camera-top={280}
+        shadow-camera-bottom={-280}
         shadow-camera-near={10}
-        shadow-camera-far={780}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.09}
+        shadow-camera-far={960}
+        shadow-bias={-0.00018}
+        shadow-normalBias={0.035}
       />
       <directionalLight ref={fill} position={[80, 75, -110]} intensity={0.5} color="#9bcde3" />
     </>
@@ -891,7 +945,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     van: [],
     bus: [],
   });
-  const trafficBounds = useMemo(() => new Sphere(new Vector3(), 360), []);
+  const trafficBounds = useMemo(() => new Sphere(new Vector3(), 460), []);
   const headlightTex = useMemo(() => createHeadlightBeamTexture(), []);
   const shadowTex = useMemo(() => {
     const size = 64;
@@ -1055,8 +1109,8 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     const classCount: Record<VehicleClass, number> = {sedan: 0, suv: 0, van: 0, bus: 0};
     let sharedCount = 0;
     let coneCount = 0;
-    const maxPerClass = 310;
-    const maxShared = 360;
+    const maxPerClass = 420;
+    const maxShared = 420;
 
     const emitCar = (id: number, v: VisualCarState, s: number, isExiting: boolean) => {
       const ci = classCount[v.cls];
@@ -1229,7 +1283,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                 event.stopPropagation();
                 useCity.getState().selectVehicle(id);
               }}
-              args={[undefined, undefined, 310]}
+              args={[undefined, undefined, 420]}
               frustumCulled={false}
             >
               <meshPhysicalMaterial roughness={0.18} metalness={0.44} clearcoat={0.95} clearcoatRoughness={0.08} />
@@ -1241,7 +1295,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                     cabinRefs.current[cls] = el;
                   }}
                   geometry={spec.cabinGeo}
-                  args={[undefined, undefined, 310]}
+                  args={[undefined, undefined, 420]}
                   frustumCulled={false}
                 >
                   <meshPhysicalMaterial roughness={0.08} metalness={0.78} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.65} />
@@ -1252,7 +1306,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                       accentRefs.current[cls] = el;
                     }}
                     geometry={spec.accentGeo}
-                    args={[undefined, undefined, 310]}
+                    args={[undefined, undefined, 420]}
                     frustumCulled={false}
                   >
                     <meshPhysicalMaterial roughness={0.22} metalness={0.38} clearcoat={0.85} />
@@ -1265,24 +1319,24 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       })}
       {!lowQuality && (
         <>
-          <instancedMesh ref={carShadows} geometry={coneGeo} args={[undefined, undefined, 360]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={carShadows} geometry={coneGeo} args={[undefined, undefined, 420]} frustumCulled={false} raycast={() => null}>
             <meshBasicMaterial ref={carShadowMat} map={shadowTex} transparent opacity={0.42} depthWrite={false} />
           </instancedMesh>
-          <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 1440]} frustumCulled={false}>
+          <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 1680]} frustumCulled={false}>
             <meshStandardMaterial color="#182026" roughness={0.85} />
           </instancedMesh>
-          <instancedMesh ref={wheelRims} geometry={vehicleSet.wheelRimGeo} args={[undefined, undefined, 1440]} frustumCulled={false}>
+          <instancedMesh ref={wheelRims} geometry={vehicleSet.wheelRimGeo} args={[undefined, undefined, 1680]} frustumCulled={false}>
             <meshStandardMaterial color="#cfdbe3" roughness={0.28} metalness={0.78} />
           </instancedMesh>
-          <instancedMesh ref={head} args={[undefined, undefined, 720]} frustumCulled={false}>
+          <instancedMesh ref={head} args={[undefined, undefined, 840]} frustumCulled={false}>
             <boxGeometry />
             <meshBasicMaterial toneMapped={false} />
           </instancedMesh>
-          <instancedMesh ref={tail} args={[undefined, undefined, 720]} frustumCulled={false}>
+          <instancedMesh ref={tail} args={[undefined, undefined, 840]} frustumCulled={false}>
             <boxGeometry />
             <meshBasicMaterial toneMapped={false} />
           </instancedMesh>
-          <instancedMesh ref={headCones} geometry={coneGeo} args={[undefined, undefined, 360]} frustumCulled={false}>
+          <instancedMesh ref={headCones} geometry={coneGeo} args={[undefined, undefined, 420]} frustumCulled={false}>
             <meshBasicMaterial
               ref={headConesMat}
               map={headlightTex}
@@ -2090,6 +2144,10 @@ function CameraRig({
     orbit.target.y = Math.max(0, Math.min(35, orbit.target.y));
     if (camera.position.y < 14) camera.position.y = 14;
 
+    shadowFocus.x = orbit.target.x;
+    shadowFocus.z = orbit.target.z;
+    shadowFocus.dist = camera.position.distanceTo(orbit.target);
+
     if (state.autoOrbit && !reducedMotion && !state.following) invalidate();
   });
 
@@ -2098,7 +2156,7 @@ function CameraRig({
       ref={controls}
       makeDefault
       minDistance={38}
-      maxDistance={mapId === 'tianhe' ? 680 : 480}
+      maxDistance={mapId === 'zhujiang' ? 840 : 480}
       minPolarAngle={0.08}
       maxPolarAngle={Math.PI * 0.43}
       autoRotate={autoOrbit && !reducedMotion && !following}
@@ -2370,7 +2428,7 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         key={String(lowQuality)}
         frameloop="demand"
         shadows={!lowQuality}
-        camera={{position: scene.cameraPresets.perspective.pos, fov: 44, near: 2.5, far: 1750}}
+        camera={{position: scene.cameraPresets.perspective.pos, fov: 44, near: 2.5, far: 2400}}
         dpr={lowQuality ? 1 : [1, 2]}
         gl={{
           antialias: true,
@@ -2384,7 +2442,7 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         }}
       >
         <color attach="background" args={['#1d3a4d']} />
-        <fog attach="fog" args={['#7ab3c4', 650, 1480]} />
+        <fog attach="fog" args={['#7ab3c4', 760, 1850]} />
         <SkyDome reducedMotion={reducedMotion} />
         <Lighting lowQuality={lowQuality} reducedMotion={reducedMotion} />
         <Ocean key={`ocean-${mapId}`} reducedMotion={reducedMotion} />

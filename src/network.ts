@@ -1,5 +1,5 @@
 import type {MapId, NetworkDefinition} from './maps/types';
-import {tianheDefinition} from './maps/tianheNetwork';
+import {zhujiangDefinition} from './maps/zhujiangNetwork';
 
 export type Point={x:number;z:number};
 export const ROAD_LENGTH=40; // Reference length for dimensionless route costs.
@@ -51,7 +51,7 @@ function buildOrganicDefinition(): NetworkDefinition {
 export const organicDefinition=buildOrganicDefinition();
 export const MAP_DEFINITIONS:Record<MapId,NetworkDefinition>={
   organic:organicDefinition,
-  tianhe:tianheDefinition,
+  zhujiang:zhujiangDefinition,
 };
 
 export type Road={from:number;to:number;key:string;length:number;dx:number;dz:number};

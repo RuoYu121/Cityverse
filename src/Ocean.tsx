@@ -8,7 +8,6 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   ShaderMaterial,
   Vector3,
 } from 'three';
@@ -21,7 +20,6 @@ const SEA_LEVEL = -1.2;
 const SEA_SIZE = 24000;
 const FOLLOW_STEP = 128;
 const COAST_EXTENT = 280;
-const SEAWALL_Z = 204;
 
 const OCEAN_VERTEX = /* glsl */ `
   varying vec3 vWorldPos;
@@ -37,7 +35,6 @@ const OCEAN_FRAGMENT = /* glsl */ `
   uniform float uDaylight;
   uniform float uTwilight;
   uniform float uCoastExtent;
-  uniform float uTianheMode;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
   uniform vec3 uSkyHorizon;
@@ -100,7 +97,7 @@ const OCEAN_FRAGMENT = /* glsl */ `
     vec3 skyReflect = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.4, 0.0, 1.0));
     vec3 color = mix(waterBase, skyReflect, fresnel * 0.72);
 
-    // Distance-filtered smooth sun / moon specular highlight (no aliasing shimmer)
+    // Distance-filtered smooth sun / moon specular highlight (zero shimmer)
     vec3 L = normalize(uSunDir);
     vec3 H = normalize(L + V);
     float nh = max(dot(N, H), 1e-4);
@@ -110,19 +107,47 @@ const OCEAN_FRAGMENT = /* glsl */ `
     float sunGlow = mix(0.24, 1.05, uDaylight) + uTwilight * 0.55;
     color += uSunColor * (spec * 0.72 + broadSpec) * sunGlow * exp(-dist * 0.0011);
 
-    // Gentle animated shoreline foam (restricted south of seawall in Tianhe mode)
-    float foamMask = mix(1.0, smoothstep(202.0, 206.0, vWorldPos.z), uTianheMode);
+    // Gentle animated shoreline foam along island perimeter
     float waveBreak = sin(coastDist * 32.0 - uTime * 1.65 + sin(vWorldPos.x * 0.07 + vWorldPos.z * 0.06) * 1.2);
     float foamBand = smoothstep(0.18, 0.02, coastDist) * smoothstep(0.4, 0.95, waveBreak) * inBounds;
     float shoreEdge = smoothstep(0.06, 0.0, coastDist) * inBounds * 0.45;
     vec3 foamColor = mix(vec3(0.45, 0.62, 0.72), vec3(0.92, 0.97, 0.99), 0.35 + 0.65 * uDaylight);
-    color = mix(color, foamColor, clamp((foamBand * 0.38 + shoreEdge) * (1.0 - coastSample.g * 0.5) * foamMask, 0.0, 0.65));
+    color = mix(color, foamColor, clamp((foamBand * 0.38 + shoreEdge) * (1.0 - coastSample.g * 0.5), 0.0, 0.65));
 
     // Seamless horizon fog blend
     float fogFactor = smoothstep(520.0, 1380.0, dist);
     color = mix(color, uSkyHorizon, fogFactor);
 
     gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+// Unified 360-degree metropolitan architectural plinth ground (zero half-ocean split, zero shimmer)
+const URBAN_GROUND_FRAGMENT = /* glsl */ `
+  uniform float uDaylight;
+  uniform float uTwilight;
+  uniform vec3 uSkyHorizon;
+  varying vec3 vWorldPos;
+
+  void main() {
+    float dist = length(cameraPosition - vWorldPos);
+    vec3 dayBase = vec3(0.27, 0.33, 0.34);
+    vec3 duskBase = vec3(0.21, 0.22, 0.27);
+    vec3 nightBase = vec3(0.035, 0.065, 0.095);
+    vec3 ground = mix(nightBase, dayBase, uDaylight);
+    ground = mix(ground, duskBase, uTwilight * 0.48);
+
+    // Ultra-subtle distant block datum lines with smooth distance roll-off to eliminate moire
+    float cell = 56.0;
+    vec2 f = abs(fract(vWorldPos.xz / cell - 0.5) - 0.5) * cell;
+    float gridLine = 1.0 - smoothstep(0.0, 1.4, min(f.x, f.y));
+    float gridFade = exp(-dist * 0.0028) * smoothstep(950.0, 320.0, length(vWorldPos.xz));
+    vec3 gridTint = mix(vec3(0.09, 0.16, 0.22), vec3(0.36, 0.43, 0.44), uDaylight);
+    ground = mix(ground, gridTint, gridLine * gridFade * 0.42);
+
+    float fogFactor = smoothstep(540.0, 1680.0, dist);
+    vec3 finalColor = mix(ground, uSkyHorizon, fogFactor);
+    gl_FragColor = vec4(finalColor, 1.0);
   }
 `;
 
@@ -165,17 +190,14 @@ function CoastalBoats({reducedMotion}: {reducedMotion: boolean}) {
           ref={el => { refs.current[i] = el; }}
           scale={b.scale}
         >
-          {/* Sleek white hull */}
           <mesh position={[0, 0.28, 0]} castShadow>
             <boxGeometry args={[1.55, 0.55, 4.6]} />
             <meshStandardMaterial color="#edf3f7" roughness={0.35} metalness={0.1} />
           </mesh>
-          {/* Tapered bow */}
           <mesh position={[0, 0.34, 2.55]} rotation={[Math.PI / 2, 0, 0]}>
             <coneGeometry args={[0.78, 1.35, 4]} />
             <meshStandardMaterial color="#edf3f7" roughness={0.35} />
           </mesh>
-          {/* Cabin + warm cabin glow */}
           <mesh position={[0, 0.78, -0.25]}>
             <boxGeometry args={[1.1, 0.52, 1.9]} />
             <meshStandardMaterial color="#2a4558" roughness={0.25} metalness={0.35} />
@@ -184,7 +206,6 @@ function CoastalBoats({reducedMotion}: {reducedMotion: boolean}) {
             <boxGeometry args={[1.14, 0.22, 1.35]} />
             <meshBasicMaterial color={[1.4, 1.15, 0.7]} toneMapped={false} />
           </mesh>
-          {/* Mast / Sail */}
           <mesh position={[0, 2.2, 0.35]}>
             <cylinderGeometry args={[0.04, 0.05, 2.9, 6]} />
             <meshStandardMaterial color="#d4dee6" roughness={0.4} metalness={0.4} />
@@ -193,7 +214,6 @@ function CoastalBoats({reducedMotion}: {reducedMotion: boolean}) {
             <coneGeometry args={[0.95, 2.35, 3]} />
             <meshStandardMaterial color="#f4f8fa" roughness={0.65} side={DoubleSide} />
           </mesh>
-          {/* Subtle stern wake */}
           <mesh position={[0, -0.1, -3.5]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[1.1, 3.6]} />
             <meshBasicMaterial color="#9cdbe3" transparent opacity={0.22} depthWrite={false} />
@@ -279,42 +299,34 @@ function CoastalLighthouse({reducedMotion}: {reducedMotion: boolean}) {
 
   return (
     <group name="coastal-lighthouse" position={[196, SEA_LEVEL, 64]}>
-      {/* Stone shoal island */}
       <mesh position={[0, 0.45, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[5.8, 7.6, 1.3, 12]} />
         <meshStandardMaterial color="#59686e" roughness={0.9} />
       </mesh>
-      {/* Plinth */}
       <mesh position={[0, 1.35, 0]} castShadow>
         <cylinderGeometry args={[2.2, 2.6, 1.0, 12]} />
         <meshStandardMaterial color="#d2d5ce" roughness={0.8} />
       </mesh>
-      {/* Lower white band */}
       <mesh position={[0, 3.4, 0]} castShadow>
         <cylinderGeometry args={[1.45, 1.9, 3.2, 16]} />
         <meshStandardMaterial color="#eef2f3" roughness={0.7} />
       </mesh>
-      {/* Middle coral-red band */}
       <mesh position={[0, 6.2, 0]} castShadow>
         <cylinderGeometry args={[1.15, 1.45, 2.5, 16]} />
         <meshStandardMaterial color="#c95b56" roughness={0.65} />
       </mesh>
-      {/* Upper gallery */}
       <mesh position={[0, 7.7, 0]}>
         <cylinderGeometry args={[1.5, 1.2, 0.45, 16]} />
         <meshStandardMaterial color="#344954" roughness={0.5} metalness={0.3} />
       </mesh>
-      {/* Lantern glow */}
       <mesh ref={lanternRef} position={[0, 8.5, 0]}>
         <cylinderGeometry args={[0.85, 0.85, 1.15, 12]} />
         <meshBasicMaterial color={[1.6, 1.35, 0.78]} toneMapped={false} />
       </mesh>
-      {/* Cap */}
       <mesh position={[0, 9.45, 0]}>
         <coneGeometry args={[1.1, 1.0, 12]} />
         <meshStandardMaterial color="#344954" roughness={0.5} metalness={0.35} />
       </mesh>
-      {/* Volumetric dual opposing sea-mist beams radiating from the lantern room */}
       <group ref={beamRef} position={[0, 8.5, 0]} visible={false}>
         {[0, Math.PI].map((yaw, i) => (
           <mesh key={i} geometry={beamGeo} rotation={[0.05, yaw, 0]} raycast={() => null}>
@@ -335,111 +347,9 @@ function CoastalLighthouse({reducedMotion}: {reducedMotion: boolean}) {
   );
 }
 
-function PearlRiverCruises({reducedMotion}: {reducedMotion: boolean}) {
-  const refs = useRef<Array<Group | null>>([]);
-  const simTimeRef = useRef(0);
-  const cruises = useMemo(
-    () => [
-      {z: 236, speed: 6.8, phase: -140, dir: 1, scale: 1.35},
-      {z: 262, speed: 5.2, phase: 110, dir: -1, scale: 1.15},
-      {z: 288, speed: 6.1, phase: -40, dir: 1, scale: 1.5},
-    ],
-    [],
-  );
-
-  useFrame((_, delta) => {
-    const state = useCity.getState();
-    if (state.running && !reducedMotion) {
-      simTimeRef.current += Math.min(delta, 0.05);
-    }
-    const t = simTimeRef.current;
-    cruises.forEach((b, i) => {
-      const g = refs.current[i];
-      if (!g) return;
-      const span = 560;
-      const raw = (b.phase + t * b.speed * b.dir + span * 1.5) % span;
-      const x = raw - span * 0.5;
-      const bob = reducedMotion ? 0 : Math.sin(t * 1.9 + i * 1.4) * 0.1;
-      g.position.set(x, SEA_LEVEL + 0.18 + bob, b.z);
-      g.rotation.set(0, b.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-    });
-  });
-
-  return (
-    <group name="pearl-river-cruises">
-      {cruises.map((b, i) => (
-        <group key={i} ref={el => { refs.current[i] = el; }} scale={b.scale}>
-          <mesh position={[0, 0.35, 0]} castShadow>
-            <boxGeometry args={[2.1, 0.7, 7.6]} />
-            <meshStandardMaterial color="#edf3f7" roughness={0.35} />
-          </mesh>
-          <mesh position={[0, 0.95, 0]}>
-            <boxGeometry args={[1.65, 0.55, 5.2]} />
-            <meshStandardMaterial color="#274254" roughness={0.25} metalness={0.3} />
-          </mesh>
-          <mesh position={[0, 1.0, 0]}>
-            <boxGeometry args={[1.7, 0.24, 4.6]} />
-            <meshBasicMaterial color={[1.5, 1.25, 0.72]} toneMapped={false} />
-          </mesh>
-          <mesh position={[0, 1.45, -0.4]}>
-            <boxGeometry args={[1.4, 0.35, 2.8]} />
-            <meshBasicMaterial color={[0.45, 1.45, 1.65]} toneMapped={false} />
-          </mesh>
-          <mesh position={[0, -0.08, -5.8]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.6, 5.4]} />
-            <meshBasicMaterial color="#9cdbe3" transparent opacity={0.24} depthWrite={false} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function CantonTowerDistant() {
-  const spireRef = useRef<Mesh>(null);
-  useFrame(() => {
-    const state = useCity.getState();
-    const day = dayState(state.dayElapsed, state.daylightMode);
-    const nightWeight =
-      state.daylightMode === 'night' ? 1 : state.daylightMode === 'day' ? 0 : dayAtmosphere(day.hour).nightLights;
-    if (spireRef.current) {
-      const m = spireRef.current.material as MeshBasicMaterial;
-      const g = 0.55 + nightWeight * 1.45;
-      m.color.setRGB(g * 0.7, g * 1.15, g * 1.35);
-    }
-  });
-  return (
-    <group name="canton-tower-distant" position={[-28, SEA_LEVEL + 0.5, 430]}>
-      {/* South Pearl River bank promenade */}
-      <mesh position={[0, 0.4, 14]} receiveShadow>
-        <boxGeometry args={[1200, 1.6, 120]} />
-        <meshStandardMaterial color="#2b3d46" roughness={0.95} />
-      </mesh>
-      {/* Stylized Canton Tower hyperboloid core & spire across Pearl River */}
-      <mesh position={[0, 34, 0]}>
-        <cylinderGeometry args={[4.4, 9.2, 68, 16, 1, true]} />
-        <meshStandardMaterial color="#8fb5c4" metalness={0.5} roughness={0.35} side={DoubleSide} />
-      </mesh>
-      <mesh position={[0, 78, 0]}>
-        <cylinderGeometry args={[6.4, 4.4, 24, 16, 1, true]} />
-        <meshStandardMaterial color="#a6cad6" metalness={0.45} roughness={0.32} side={DoubleSide} />
-      </mesh>
-      <mesh ref={spireRef} position={[0, 108, 0]}>
-        <cylinderGeometry args={[0.35, 1.4, 40, 10]} />
-        <meshBasicMaterial color={[0.9, 1.45, 1.7]} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 130, 0]}>
-        <sphereGeometry args={[0.95, 10, 10]} />
-        <meshBasicMaterial color={[1.8, 0.55, 0.72]} toneMapped={false} />
-      </mesh>
-    </group>
-  );
-}
-
 const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
   const mapId = useCity(s => s.mapId);
   const ref = useRef<Mesh>(null);
-  const groundRef = useRef<Mesh>(null);
   const {invalidate} = useThree();
   const coastOutline = useMemo(() => getCityScene(mapId).terrainOutline, [mapId]);
   const coastMap = useMemo(() => createCoastDistanceTexture(coastOutline, COAST_EXTENT, 256), [coastOutline]);
@@ -472,7 +382,6 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       uDaylight: {value: 0.7},
       uTwilight: {value: 0},
       uCoastExtent: {value: COAST_EXTENT},
-      uTianheMode: {value: mapId === 'tianhe' ? 1 : 0},
       uSunDir: {value: new Vector3(-0.3, 0.75, 0.55)},
       uSunColor: {value: new Color('#fff3d9')},
       uSkyHorizon: {value: new Color('#7ab3c4')},
@@ -481,14 +390,21 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       uShallowColor: {value: new Color('#2d9398')},
       uCoastMap: {value: coastMap},
     }),
-    [coastMap, mapId],
+    [coastMap],
   );
 
-  const shaderRef = useRef<ShaderMaterial>(null);
+  const urbanUniforms = useMemo(
+    () => ({
+      uDaylight: {value: 0.7},
+      uTwilight: {value: 0},
+      uSkyHorizon: {value: new Color('#7ab3c4')},
+    }),
+    [],
+  );
 
   useFrame(({camera}, delta) => {
     const state = useCity.getState();
-    if (ref.current && state.mapId !== 'tianhe') {
+    if (ref.current && state.mapId === 'organic') {
       ref.current.position.set(
         Math.floor(camera.position.x / FOLLOW_STEP) * FOLLOW_STEP,
         SEA_LEVEL,
@@ -497,13 +413,15 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
     }
     const day = dayState(state.dayElapsed, state.daylightMode);
     const atm = dayAtmosphere(day.hour);
-    if (!reducedMotion && state.running) {
+    if (!reducedMotion && state.running && state.mapId === 'organic') {
       uniforms.uTime.value += Math.min(delta, 0.05);
       invalidate();
     }
     const alpha = reducedMotion ? 1 : 1 - Math.exp(-5 * delta);
     uniforms.uDaylight.value += (day.daylight - uniforms.uDaylight.value) * alpha;
     uniforms.uTwilight.value += (atm.golden - uniforms.uTwilight.value) * alpha;
+    urbanUniforms.uDaylight.value = uniforms.uDaylight.value;
+    urbanUniforms.uTwilight.value = uniforms.uTwilight.value;
 
     const dir = sunDirection(day.hour);
     uniforms.uSunDir.value.set(dir[0], dir[1], dir[2]);
@@ -519,6 +437,7 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       .lerp(palette.skyHorizonDay, day.daylight)
       .lerp(palette.skyHorizonDusk, atm.golden * 0.65);
     uniforms.uSkyHorizon.value.lerp(palette.tmpA, alpha);
+    urbanUniforms.uSkyHorizon.value.copy(uniforms.uSkyHorizon.value);
 
     palette.tmpB
       .copy(palette.skyZenithNight)
@@ -531,67 +450,45 @@ const Ocean = memo(function Ocean({reducedMotion}: {reducedMotion: boolean}) {
       .lerp(palette.sunDay, day.daylight)
       .lerp(palette.sunDusk, atm.golden * 0.8);
     uniforms.uSunColor.value.lerp(palette.tmpA, alpha);
-
-    if (groundRef.current) {
-      const m = groundRef.current.material as MeshStandardMaterial;
-      m.color.set('#384a4d').lerp(palette.tmpB.set('#5e6f68'), day.daylight);
-    }
   });
+
+  if (mapId === 'zhujiang') {
+    return (
+      <mesh
+        name="zhujiang-metropolitan-ground"
+        position={[0, -0.18, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        frustumCulled={false}
+      >
+        <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
+        <shaderMaterial
+          vertexShader={OCEAN_VERTEX}
+          fragmentShader={URBAN_GROUND_FRAGMENT}
+          uniforms={urbanUniforms}
+        />
+      </mesh>
+    );
+  }
 
   return (
     <>
-      {mapId === 'tianhe' ? (
-        <>
-          {/* Non-overlapping split at SEAWALL_Z (z = 204): zero Z-fighting anywhere */}
-          <mesh
-            name="pearl-river-water"
-            position={[0, SEA_LEVEL, SEAWALL_Z + 6000]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            frustumCulled={false}
-          >
-            <planeGeometry args={[16000, 12000]} />
-            <shaderMaterial
-              ref={shaderRef}
-              vertexShader={OCEAN_VERTEX}
-              fragmentShader={OCEAN_FRAGMENT}
-              uniforms={uniforms}
-            />
-          </mesh>
-          <mesh
-            ref={groundRef}
-            name="tianhe-metropolitan-ground"
-            position={[0, SEA_LEVEL, SEAWALL_Z - 6000]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            receiveShadow
-            frustumCulled={false}
-          >
-            <planeGeometry args={[16000, 12000]} />
-            <meshStandardMaterial color="#586962" roughness={0.95} metalness={0.02} />
-          </mesh>
-          <PearlRiverCruises reducedMotion={reducedMotion} />
-          <CantonTowerDistant />
-        </>
-      ) : (
-        <>
-          <mesh
-            name="infinite-ocean"
-            ref={ref}
-            position={[0, SEA_LEVEL, 0]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            frustumCulled={false}
-          >
-            <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
-            <shaderMaterial
-              ref={shaderRef}
-              vertexShader={OCEAN_VERTEX}
-              fragmentShader={OCEAN_FRAGMENT}
-              uniforms={uniforms}
-            />
-          </mesh>
-          <CoastalBoats reducedMotion={reducedMotion} />
-          <CoastalLighthouse reducedMotion={reducedMotion} />
-        </>
-      )}
+      <mesh
+        name="infinite-ocean"
+        ref={ref}
+        position={[0, SEA_LEVEL, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        frustumCulled={false}
+      >
+        <planeGeometry args={[SEA_SIZE, SEA_SIZE]} />
+        <shaderMaterial
+          vertexShader={OCEAN_VERTEX}
+          fragmentShader={OCEAN_FRAGMENT}
+          uniforms={uniforms}
+        />
+      </mesh>
+      <CoastalBoats reducedMotion={reducedMotion} />
+      <CoastalLighthouse reducedMotion={reducedMotion} />
     </>
   );
 });

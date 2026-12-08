@@ -347,14 +347,14 @@ export default function App() {
     <div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>{mapMeta.headingTitle}<span>。</span></h2></div>
     <div className="heading-actions">
       <div className="map-switcher" role="group" aria-label="城市地图切换">
-        {(['tianhe', 'organic'] as MapId[]).map(id => (
+        {(['zhujiang', 'organic'] as MapId[]).map(id => (
           <button
             key={id}
             className={mapId === id ? 'active' : ''}
             aria-pressed={mapId === id}
             onClick={() => useCity.getState().setMap(id)}
           >
-            {id === 'tianhe' ? '🌆 广州天河中心区' : '🏝 经典滨海岛城'}
+            {id === 'zhujiang' ? '🌆 广州珠江新城 CBD' : '🏝 经典滨海岛城'}
           </button>
         ))}
       </div>

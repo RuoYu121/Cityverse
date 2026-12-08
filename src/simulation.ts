@@ -1,5 +1,5 @@
 import {activeEvent,validateEvent,replayableEvent,SCENARIO_EVENT_LIMIT,SCENARIO_EVENT_LIMIT_MESSAGE,type EventSpec,type EventRecord} from './trafficEvents';
-import {astar,nodes,edges,road,roadMovementAt,lanePoint,laneAxis,laneGeometry,entryProgress,stopProgress,routeCost,activeIncidentRoads} from './network';
+import {astar,nodes,edges,road,roadMovementAt,lanePoint,laneAxis,laneGeometry,entryProgress,stopProgress,routeCost,activeIncidentRoads,activeMapId} from './network';
 import {pressureRequest,type PressureDecision,type PressureMovement} from './pressurePolicy';
 import {segmentDistance} from './geometry';
 import {IDM,idmAcceleration,integrateMotion,approachSpeed,type FollowingModel} from './following';
@@ -115,7 +115,7 @@ export class Simulation {
   signals:Signal[]=nodes.map((_,i)=>({axis:(i%2) as 0|1,elapsed:0,yellow:0,clearance:0,reason:'初始相位'}));
   completedTripTimes:number[]=[];
   time=0;completed=0;completedWait=0;completedEntryWait=0;tripTotal=0;nextSpawn=0;serial=0;seed:number;history:Metrics[]=[];lastSample=-1;demandUntil=Infinity;
-  tidalDemand=false;backpressureHolds=0;inFlightCap:number=DEMAND_BACKPRESSURE.inFlight;
+  tidalDemand=false;backpressureHolds=0;inFlightCap:number=activeMapId==='zhujiang'?340:DEMAND_BACKPRESSURE.inFlight;
   constructor(public scenario:Scenario='normal',public mode:Mode='adaptive',seed=2026,routing:Routing='dynamic'){this.seed=seed;this.initialSeed=seed;this.routing=routing;}
   setDemandSchedule(schedule:DemandSchedule){
     if(this.time!==0||this.demands.length)throw Error('请从时间零点加载出行计划');
@@ -525,8 +525,9 @@ export class Simulation {
         if(!d.path.length)this.unreachableDepartures.set(d,topology);else this.unreachableDepartures.delete(d);
       }
       const key=`${d.path[0]}-${d.path[1]}`;
+      const maxCars=activeMapId==='zhujiang'?390:300;
       // FIFO per departure lane; outgoing reservations also prevent spawning into a crossing vehicle.
-      if(this.cars.length>=300||d.path.length<2||blocked.has(key)||(d.fixedPath&&this.roadClosed(key))||!this.entryFree(key)){retained.push(d);blocked.add(key);continue;}
+      if(this.cars.length>=maxCars||d.path.length<2||blocked.has(key)||(d.fixedPath&&this.roadClosed(key))||!this.entryFree(key)){retained.push(d);blocked.add(key);continue;}
       const car:Car={id:d.id,path:d.path,leg:0,p:entryProgress(d.path[0],d.path[1]),speed:0,wait:0,born:d.at,entryWait:Math.max(0,this.time-d.at),
         ...(d.fixedPath?{fixedPath:true as const}:{})};
       this.cars.push(car);
@@ -543,7 +544,8 @@ export class Simulation {
     this.demands.push(demand);
     this.manualCarIds.add(demand.id);
     const key=`${path[0]}-${path[1]}`;
-    if(this.cars.length<300&&!this.roadClosed(key)&&this.entryFree(key)){
+    const maxCars=activeMapId==='zhujiang'?390:300;
+    if(this.cars.length<maxCars&&!this.roadClosed(key)&&this.entryFree(key)){
       const car:Car={id:demand.id,path,leg:0,p:entryProgress(path[0],path[1]),speed:0,wait:0,born:demand.at,entryWait:0};
       this.cars.push(car);
       this.serial++;

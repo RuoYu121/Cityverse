@@ -1,12 +1,12 @@
 import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
 import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
 import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
-import {buildTianheScene} from './maps/tianheModels';
+import {buildZhujiangScene} from './maps/zhujiangModels';
 import type {CitySceneData,MapId} from './maps/types';
 
-export type Kind='box'|'stone'|'glass'|'chamferTower'|'pitchedRoof'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
+export type Kind='box'|'stone'|'glass'|'chamferTower'|'reuleauxTower'|'flutedTower'|'crystalPrism'|'waveRoof'|'pitchedRoof'|'treeTrunk'|'treeCrown'|'asphalt'|'asphaltDisc'|'glow'|'glowCool'|'lamp'|'beacon'|'cylinder'|'glassCylinder'|'cone'|'sphere'|'foliageWarm'|'water'|'canopy'|'arch';
 export type Part={p:[number,number,number];s:[number,number,number];color:string;ry?:number;rx?:number;rz?:number;yaw?:number};
-export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],chamferTower:[],pitchedRoof:[],asphalt:[],asphaltDisc:[],glow:[],glowCool:[],lamp:[],beacon:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],foliageWarm:[],water:[],canopy:[],arch:[]};
+export const districtModels:Record<Kind,Part[]>={box:[],stone:[],glass:[],chamferTower:[],reuleauxTower:[],flutedTower:[],crystalPrism:[],waveRoof:[],pitchedRoof:[],treeTrunk:[],treeCrown:[],asphalt:[],asphaltDisc:[],glow:[],glowCool:[],lamp:[],beacon:[],cylinder:[],glassCylinder:[],cone:[],sphere:[],foliageWarm:[],water:[],canopy:[],arch:[]};
 export const citySurfaces=surfaces.slice();
 export const buildingFootprints:Array<{parcelId:number;points:{x:number;z:number}[]}>=[];
 const C={stone:'#dcd8cb',light:'#eeeae0',edge:'#b8bdb2',glass:'#3a7f90',steel:'#3e5460',plinth:'#2b3c46',paving:'#8d9c92',path:'#c6baa2',gold:'#c4a46a',wood:'#a6825c'};
@@ -343,9 +343,9 @@ const organicScene:CitySceneData={
  expresswayKeys:new Set(),
 };
 
-let cachedTianheScene:CitySceneData|null=null;
+let cachedZhujiangScene:CitySceneData|null=null;
 export function getCityScene(mapId:MapId):CitySceneData{
  if(mapId==='organic')return organicScene;
- if(!cachedTianheScene)cachedTianheScene=buildTianheScene();
- return cachedTianheScene;
+ if(!cachedZhujiangScene)cachedZhujiangScene=buildZhujiangScene();
+ return cachedZhujiangScene;
 }

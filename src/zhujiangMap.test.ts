@@ -13,17 +13,17 @@ import {
 } from './network';
 import {Simulation} from './simulation';
 
-describe('Guangzhou Tianhe central district map', () => {
+describe('Guangzhou Zhujiang New Town CBD map', () => {
   afterAll(() => {
     setActiveNetwork('organic');
   });
 
-  it('builds a 64-node planar Tianhe network with zero crossing edges and full connectivity', () => {
-    setActiveNetwork('tianhe');
-    expect(NETWORK_VERSION).toBe('tianhe-cbd-v1');
-    expect(nodes.length).toBeGreaterThanOrEqual(60);
-    expect(new Set(names).size).toBe(nodes.length);
-    expect(edges.length).toBeGreaterThanOrEqual(180);
+  it('builds a 90-node dense planar Zhujiang CBD network with zero crossing edges', () => {
+    setActiveNetwork('zhujiang');
+    expect(NETWORK_VERSION).toBe('zhujiang-cbd-v1');
+    expect(nodes).toHaveLength(90);
+    expect(new Set(names).size).toBe(90);
+    expect(edges.length).toBeGreaterThanOrEqual(270);
     expect(new Set(edges.map(e => e.key)).size).toBe(edges.length);
 
     for (const e of edges) {
@@ -48,13 +48,16 @@ describe('Guangzhou Tianhe central district map', () => {
     }
   });
 
-  it('keeps all Tianhe building footprints safely clear of roads and models Zhujiang Park + waterways', () => {
-    setActiveNetwork('tianhe');
-    const scene = getCityScene('tianhe');
+  it('keeps all Zhujiang CBD building footprints safely clear of roads and includes Huacheng Square + custom models', () => {
+    setActiveNetwork('zhujiang');
+    const scene = getCityScene('zhujiang');
     expect(scene.underlays.some(u => u.kind === 'park')).toBe(true);
     expect(scene.underlays.some(u => u.kind === 'water')).toBe(true);
-    expect(scene.citySurfaces.some(s => s.kind === 'water')).toBe(true);
-    expect(scene.buildingFootprints.length).toBeGreaterThan(25);
+    expect(scene.districtModels.reuleauxTower.length).toBeGreaterThan(0);
+    expect(scene.districtModels.flutedTower.length).toBeGreaterThan(0);
+    expect(scene.districtModels.crystalPrism.length).toBeGreaterThan(0);
+    expect(scene.districtModels.treeTrunk.length).toBeGreaterThan(30);
+    expect(scene.buildingFootprints.length).toBeGreaterThan(45);
 
     for (const f of scene.buildingFootprints) {
       for (let i = 0; i < 4; i++) {
@@ -67,8 +70,8 @@ describe('Guangzhou Tianhe central district map', () => {
     }
   });
 
-  it('runs traffic simulation over Tianhe with demand conservation and restores organic cleanly', () => {
-    setActiveNetwork('tianhe');
+  it('runs traffic simulation over Zhujiang CBD with demand conservation and preserves organic island intact', () => {
+    setActiveNetwork('zhujiang');
     const sim = new Simulation('normal', 'adaptive', 2026, 'dynamic');
     for (let i = 0; i < 300; i++) sim.step(0.1);
     const m = sim.metrics();

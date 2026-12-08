@@ -2,7 +2,7 @@ import type {Point} from '../network';
 import type {Surface} from '../cityLayout';
 import type {Kind, Part} from '../cityModels';
 
-export type MapId = 'organic' | 'tianhe';
+export type MapId = 'organic' | 'zhujiang';
 
 export type CameraPreset = 'perspective' | 'overview' | 'top' | 'closeup';
 
