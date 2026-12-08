@@ -64,6 +64,19 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
   const signature = useCity(s => s.replay ? '' : roadHighlights(s.sim));
   const liveEvents = useMemo(() => Object.fromEntries(signature.split(',').filter(Boolean).map(x => x.split(':'))), [signature]);
   const events = replay?.events ?? liveEvents;
+  const eventSegments = useMemo(() => {
+    const map = new Map<string, {key: string; from: number; to: number; kind: 'closure' | 'speed'}>();
+    for (const [key, kind] of Object.entries(events)) {
+      if (kind !== 'closure' && kind !== 'speed') continue;
+      const [a, b] = key.split('-').map(Number);
+      const from = Math.min(a, b);
+      const to = Math.max(a, b);
+      const pk = `${from}-${to}`;
+      const existing = map.get(pk);
+      if (!existing || kind === 'closure') map.set(pk, {key: pk, from, to, kind});
+    }
+    return [...map.values()];
+  }, [events]);
   const selectedCar = currentVehicle && !currentVehicle.arrived ? sim.cars.find(car => car.id === currentVehicle.id) : undefined;
   const followPose = following && selectedCar ? carPose(selectedCar) : undefined;
   const viewBox = followPose ? [followPose.x - 75, followPose.z - 75, 150, 150] : fullMap;
@@ -101,6 +114,10 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
         className={activeExpresswayKeys.has(lane.key) ? 'map-road-bed is-express' : 'map-road-bed'}
         key={lane.key}
         x1={nodes[lane.from].x} y1={nodes[lane.from].z} x2={nodes[lane.to].x} y2={nodes[lane.to].z}/>)}
+      {eventSegments.map(seg => <line
+        key={`ev-glow-${seg.key}`}
+        className={`map-road-event-glow is-${seg.kind}`}
+        x1={nodes[seg.from].x} y1={nodes[seg.from].z} x2={nodes[seg.to].x} y2={nodes[seg.to].z}/>)}
       {lanes.map(lane => {
         const stats = roadTraffic.get(lane.key);
         const kind = events[lane.key];
@@ -131,12 +148,22 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
           <circle className="map-vehicle-hit" r={2.8}/>
         </g>;
       })}
+      {eventSegments.map(seg => {
+        const mx = (nodes[seg.from].x + nodes[seg.to].x) / 2;
+        const my = (nodes[seg.from].z + nodes[seg.to].z) / 2;
+        return <g key={`ev-badge-${seg.key}`} className={`map-event-badge is-${seg.kind}`} transform={`translate(${mx} ${my})`}>
+          <circle r={seg.kind === 'closure' ? 6.2 : 5.4}/>
+          {seg.kind === 'closure'
+            ? <path d="M-2.5,-2.5 L2.5,2.5 M2.5,-2.5 L-2.5,2.5"/>
+            : <text textAnchor="middle" y={2.8}>!</text>}
+        </g>;
+      })}
     </svg>
     <div className="traffic-map-key"><span>△ 行驶</span><span>■ 低速 &lt; 3.6 km/h</span><span>○ 路口</span>{!replay && <span>起 / 终 路线端点</span>}
       {layer === 'speed' && <span>点线 &lt; 3.6 · 短线 &lt; 18 · 实线 ≥ 18 km/h</span>}
       {layer === 'queue' && <span>粗点线有低速排队</span>}
-      {Object.values(events).includes('closure') && <span>长短线封闭</span>}
-      {Object.values(events).includes('speed') && <span>长虚线限速</span>}
+      {Object.values(events).includes('closure') && <span>✕ 红光封闭路障</span>}
+      {Object.values(events).includes('speed') && <span>! 琥珀预警限速</span>}
       {Object.values(events).includes('hold') && <span>双点线为下游红灯保持</span>}
     </div>
     <p className="map-road-status">

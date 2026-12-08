@@ -1,7 +1,10 @@
 import {afterAll, describe, expect, it} from 'vitest';
 import {getCityScene} from './cityModels';
+import {applySimScene} from './demoScenePresets';
 import {segmentDistance, segmentsCross} from './geometry';
+import {zhujiangDefinition} from './maps/zhujiangNetwork';
 import {
+  activeClosureCorridorRoads,
   astar,
   edges,
   junctionRadii,
@@ -12,9 +15,11 @@ import {
   setActiveNetwork,
 } from './network';
 import {Simulation} from './simulation';
+import {useCity} from './store';
 
 describe('Guangzhou Zhujiang New Town CBD map', () => {
   afterAll(() => {
+    useCity.getState().setMap('organic');
     setActiveNetwork('organic');
   });
 
@@ -82,5 +87,33 @@ describe('Guangzhou Zhujiang New Town CBD map', () => {
     expect(NETWORK_VERSION).toBe('organic-v1');
     expect(nodes).toHaveLength(49);
     expect(edges).toHaveLength(162);
+  });
+
+  it('closes multi-road CBD corridor cleanly in closure preset while keeping all 82 Zhujiang nodes connected', () => {
+    useCity.getState().setMap('zhujiang');
+    const corridor = zhujiangDefinition.closureCorridorRoads ?? [];
+    expect(corridor.length).toBeGreaterThanOrEqual(8);
+    expect(corridor.every(key => edges.some(e => e.key === key))).toBe(true);
+    expect(activeClosureCorridorRoads).toEqual(corridor);
+
+    applySimScene('closure');
+    const {sim} = useCity.getState();
+    const closedKeys = new Set(sim.events.filter(e => e.type === 'closure' && e.duration === 240).map(e => e.key));
+    for (const key of corridor) {
+      expect(closedKeys.has(key)).toBe(true);
+      expect(sim.roadClosed(key)).toBe(true);
+    }
+
+    const visited = new Set<number>([0]);
+    const queue = [0];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      for (const e of edges) {
+        if (e.from !== cur || sim.roadClosed(e.key) || visited.has(e.to)) continue;
+        visited.add(e.to);
+        queue.push(e.to);
+      }
+    }
+    expect(visited.size).toBe(nodes.length);
   });
 });

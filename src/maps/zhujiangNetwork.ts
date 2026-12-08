@@ -28,6 +28,12 @@ for (const [a, b] of TRACED_LINKS) {
   }
 }
 
+const bidir = (aKey: string, bKey: string): [string, string] => {
+  const a = nodeByKey.get(aKey)!;
+  const b = nodeByKey.get(bKey)!;
+  return [`${a}-${b}`, `${b}-${a}`];
+};
+
 const heroNode = nodeByKey.get('hx_hc')!; // 珠江新城站(地铁)
 const heroEast = nodeByKey.get('me_hc')!; // 广州友谊商店北
 const heroRoad = `${heroNode}-${heroEast}`;
@@ -46,6 +52,19 @@ export const zhujiangDefinition: NetworkDefinition = {
   heroRoad,
   incidentRoads: [heroRoad, `${heroEast}-${heroNode}`],
   incidentLabel: '花城大道（珠江新城段）',
+  closureCorridorRoads: [
+    ...bidir('jy_hc', 'hx_hc'),
+    ...bidir('hx_hc', 'me_hc'),
+    ...bidir('me_hc', 'zw_hc'),
+    ...bidir('zw_hc', 'ze_hc'),
+    ...bidir('zw_4', 'zw_5'),
+  ],
+  warningCorridorRoads: [
+    ...bidir('me_hc', 'zw_hc'),
+    ...bidir('zw_hc', 'ze_hc'),
+    ...bidir('hx_3', 'hx_hc'),
+    ...bidir('hx_hc', 'hx_4'),
+  ],
   defaultRoute: [nodeByKey.get('w_nt_w')!, nodeByKey.get('ee_7')!],
   expresswayLinks,
 };

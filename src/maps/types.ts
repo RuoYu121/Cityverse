@@ -31,6 +31,8 @@ export type NetworkDefinition = {
   heroRoad: string;
   incidentRoads: [string, string];
   incidentLabel: string;
+  closureCorridorRoads?: string[];
+  warningCorridorRoads?: string[];
   defaultRoute: [number, number];
   expresswayLinks?: string[];
 };

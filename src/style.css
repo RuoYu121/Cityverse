@@ -673,6 +673,16 @@ button:active {
 .hud-event-badge.is-warn strong {
   color: #fcd34d;
 }
+.hud-projected-event {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  pointer-events: none;
+  animation: none;
+  will-change: transform, opacity;
+  transition: opacity 0.16s ease;
+}
 
 .spawn-banner,
 .demo-subtitle-bar {
@@ -1112,10 +1122,15 @@ details[open] > *:not(summary) {
 .map-road.slow,
 .map-road.queued,
 .map-road.speed {
-  stroke: var(--warn);
+  stroke: #fbbf24;
+  stroke-width: 2.6;
+  stroke-dasharray: 5 2.5;
 }
 .map-road.closure {
-  stroke: var(--danger);
+  stroke: #ff4d6d;
+  stroke-width: 3.4;
+  stroke-dasharray: 5.5 2.5;
+  filter: drop-shadow(0 0 3px rgba(255, 77, 109, 0.85));
 }
 .map-road.hold {
   stroke: var(--purple);
@@ -1214,4 +1229,88 @@ details[open] > *:not(summary) {
 .map-road-bed.is-express {
   stroke: rgba(227, 178, 90, 0.36);
   stroke-width: 11px;
+}
+
+@keyframes closurePulse {
+  0%, 100% {
+    stroke-opacity: 0.42;
+  }
+  50% {
+    stroke-opacity: 0.85;
+  }
+}
+.map-road-event-glow {
+  stroke-linecap: round;
+  fill: none;
+  pointer-events: none;
+}
+.map-road-event-glow.is-closure {
+  stroke: rgba(255, 56, 96, 0.55);
+  stroke-width: 11px;
+  animation: closurePulse 1.5s ease-in-out infinite;
+}
+.map-road-event-glow.is-speed {
+  stroke: rgba(245, 158, 11, 0.42);
+  stroke-width: 9px;
+}
+.map-event-badge {
+  pointer-events: none;
+}
+.map-event-badge.is-closure circle {
+  fill: #e11d48;
+  stroke: #fff1f2;
+  stroke-width: 1.4px;
+  filter: drop-shadow(0 0 3px rgba(255, 56, 96, 0.9));
+}
+.map-event-badge.is-closure path {
+  stroke: #ffffff;
+  stroke-width: 1.7px;
+  stroke-linecap: round;
+  fill: none;
+}
+.map-event-badge.is-speed circle {
+  fill: #f59e0b;
+  stroke: #1e293b;
+  stroke-width: 1.2px;
+}
+.map-event-badge.is-speed text {
+  fill: #111827;
+  font-size: 8.5px;
+  font-weight: 800;
+}
+.hud-event-pin {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hud-event-pin.is-closure {
+  background: rgba(159, 18, 57, 0.78);
+  border-color: rgba(255, 113, 138, 0.72);
+  color: #ffe4e6;
+  box-shadow: 0 0 14px rgba(251, 113, 133, 0.45);
+}
+.hud-event-pin.is-warn {
+  background: rgba(120, 53, 15, 0.74);
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fef3c7;
+}
+.event-corridor-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.event-corridor-actions button {
+  flex: 1;
+  font-size: 11px;
+}
+.event-bidir-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 4px;
+  font-size: 11px;
+  color: #a9c6c0;
+  cursor: pointer;
 }

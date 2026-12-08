@@ -1,7 +1,16 @@
 // CV-28 one-click demo scenes. Every button fully configures the simulation for
 // one presentation moment - no manual setup, no ordering requirements.
 import {getCityScene} from './cityModels';
-import {activeHeroNode, activeHeroRoad, activeIncidentLabel, activeIncidentRoads, names, nodes} from './network';
+import {
+  activeClosureCorridorRoads,
+  activeHeroNode,
+  activeHeroRoad,
+  activeIncidentLabel,
+  activeIncidentRoads,
+  activeWarningCorridorRoads,
+  names,
+  nodes,
+} from './network';
 import {useCity} from './store';
 
 export type DemoScene={
@@ -11,19 +20,26 @@ export type DemoScene={
   target?:string;
 };
 
-function focusEdge(key:string,offset:[number,number,number]=[48,46,62]){
-  const [from,to]=key.split('-').map(Number);
-  const a=nodes[from],b=nodes[to];
-  if(!a||!b)return;
-  const cx=(a.x+b.x)/2,cz=(a.z+b.z)/2;
-  useCity.getState().focusCamera([cx+offset[0],offset[1],cz+offset[2]],[cx,2,cz]);
+function focusCorridor(keys:string[],offset:[number,number,number]=[95,105,125]){
+  const pts:Array<{x:number;z:number}>=[];
+  const seen=new Set<number>();
+  for(const key of keys){
+    const [from,to]=key.split('-').map(Number);
+    for(const id of [from,to]){
+      if(seen.has(id))continue;
+      const node=nodes[id];
+      if(node){seen.add(id);pts.push(node);}
+    }
+  }
+  if(!pts.length)return;
+  const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length;
+  const cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
+  useCity.getState().focusCamera([cx+offset[0],offset[1],cz+offset[2]],[cx,4,cz]);
 }
 
 export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
   const {mapId,reset,setActiveDemo,focusCamera}=useCity.getState();
   const presets=getCityScene(mapId).cameraPresets;
-  const [fromId,toId]=activeHeroRoad.split('-').map(Number);
-  const roadLabel=`${names[fromId]} → ${names[toId]} [${activeHeroRoad}]`;
   // Demo scenes are self-contained presets: every knob is set explicitly so the
   // scene never depends on settings left over from a previous session.
   if(id==='daily'){
@@ -48,20 +64,41 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
     reset('normal');
     const sim=useCity.getState().sim;
     sim.mode='adaptive';sim.tidalDemand=false;
-    sim.addEvent({key:activeHeroRoad,type:'closure',start:0,duration:240,speed:12});
+    for(const key of activeClosureCorridorRoads){
+      sim.addEvent({key,type:'closure',start:0,duration:240,speed:12});
+    }
+    const segmentCount=Math.max(1,Math.round(activeClosureCorridorRoads.length/2));
     useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode});
-    setActiveDemo({id:'closure',title:'⛔ 主干道封路处置',subtitle:`${roadLabel} 封路 4 分钟，触发红白路障与动态改道`,focusRoad:activeHeroRoad,focusNode:activeHeroNode});
-    focusEdge(activeHeroRoad,[42,42,56]);
-    return `封路处置已加载：${activeIncidentLabel}封路 4 分钟，切到路线面板或观察改道提示。`;
+    setActiveDemo({
+      id:'closure',
+      title:'⛔ 主干走廊联合封路',
+      subtitle:`${activeIncidentLabel}等 ${segmentCount} 段双向主干道同步封控 4 分钟（共 ${activeClosureCorridorRoads.length} 条车道），触发红白路障、警示信标与全网动态改道`,
+      focusRoad:activeHeroRoad,
+      focusNode:activeHeroNode,
+    });
+    focusCorridor(activeClosureCorridorRoads,mapId==='zhujiang'?[125,132,168]:[78,82,98]);
+    return `联合封路已加载：${activeIncidentLabel}等 ${segmentCount} 段双向主干道同步封控 4 分钟，可在 3D/2D 视图观察路障与全网改道。`;
   }
   reset('normal');
   const sim=useCity.getState().sim;
   sim.tidalDemand=false;
   sim.incidentOverride=true;
+  const extraKeys=activeWarningCorridorRoads.filter(k=>!activeIncidentRoads.includes(k));
+  for(const key of extraKeys){
+    sim.addEvent({key,type:'speed',start:0,duration:240,speed:6.5});
+  }
+  const warnSegs=1+Math.round(extraKeys.length/2);
+  const allWarnKeys=[...activeIncidentRoads,...extraKeys];
   useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode});
-  setActiveDemo({id:'incident',title:'⚠ 突发限速预警',subtitle:`${activeIncidentLabel}双向 [${activeIncidentRoads[0]} / ${activeIncidentRoads[1]}] 限速 6.5 km/h，周边路口协同改道`,focusRoad:activeHeroRoad,focusNode:activeHeroNode});
-  focusEdge(activeHeroRoad,[46,44,58]);
-  return `预警限流已加载：${activeIncidentLabel}限速生效，可在事件面板查看对照数据。`;
+  setActiveDemo({
+    id:'incident',
+    title:'⚠ 走廊预警限流',
+    subtitle:`${activeIncidentLabel}及周边共 ${warnSegs} 段双向主干道联动限速 6.5 km/h（${names[activeHeroNode]}周边），触发协同改道`,
+    focusRoad:activeHeroRoad,
+    focusNode:activeHeroNode,
+  });
+  focusCorridor(allWarnKeys,mapId==='zhujiang'?[118,126,162]:[76,80,96]);
+  return `走廊限流已加载：${activeIncidentLabel}及周边 ${warnSegs} 段双向主干道联动限速生效，可在事件面板查看对照数据。`;
 }
 
 export function openLabSection(target:string){
@@ -79,8 +116,8 @@ export function openLabSection(target:string){
 export const DEMO_SCENES:DemoScene[]=[
   {id:'daily',title:'▶ 日常运行',blurb:'自适应信号 + 潮汐需求，一键从零开始整天运行。',kind:'sim'},
   {id:'peak',title:'▲ 晚高峰',blurb:'高密度出行压力测试，适合展示自适应信号的价值。',kind:'sim'},
-  {id:'closure',title:'⛔ 封路处置',blurb:'主干道封路 4 分钟，展示动态改道与恢复过程。',kind:'sim'},
-  {id:'incident',title:'⚠ 预警限流',blurb:'中央东路限速注入，配合事件对照数据讲解。',kind:'sim'},
+  {id:'closure',title:'⛔ 封路处置',blurb:'核心主干走廊多路段同步封控 4 分钟，展示重型路障与全网动态改道。',kind:'sim'},
+  {id:'incident',title:'⚠ 预警限流',blurb:'核心走廊多路段联动限速 6.5 km/h，配合事件对照数据讲解。',kind:'sim'},
   {id:'corridor',title:'🔬 走廊试点',blurb:'跳转到算法实验的三路口走廊策略对照。',kind:'lab',target:'details#corridor-pilot'},
   {id:'forecast',title:'📈 回堵预测',blurb:'跳转到 20 秒回堵预警：先看预测，再揭晓仿真结果。',kind:'lab',target:'details#corridor-forecast'},
 ];

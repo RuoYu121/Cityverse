@@ -44,6 +44,8 @@ function buildOrganicDefinition(): NetworkDefinition {
     heroRoad:'12-13',
     incidentRoads:['12-13','13-12'],
     incidentLabel:'中央东路',
+    closureCorridorRoads:['12-13','13-12','11-12','12-11','13-14','14-13'],
+    warningCorridorRoads:['11-12','12-11','7-12','12-7','12-17','17-12'],
     defaultRoute:[25,48],
   };
 }
@@ -64,6 +66,8 @@ export let activeHeroNode=12;
 export let activeHeroRoad='12-13';
 export let activeIncidentRoads:[string,string]=['12-13','13-12'];
 export let activeIncidentLabel='中央东路';
+export let activeClosureCorridorRoads:string[]=['12-13','13-12','11-12','12-11','13-14','14-13'];
+export let activeWarningCorridorRoads:string[]=['11-12','12-11','7-12','12-7','12-17','17-12'];
 export let activeDefaultRoute:[number,number]=[25,48];
 export let activeExpresswayKeys=new Set<string>();
 
@@ -89,6 +93,8 @@ export function setActiveNetwork(mapId:MapId){
   activeHeroRoad=def.heroRoad;
   activeIncidentRoads=[def.incidentRoads[0],def.incidentRoads[1]];
   activeIncidentLabel=def.incidentLabel;
+  activeClosureCorridorRoads=[...(def.closureCorridorRoads??[def.heroRoad])];
+  activeWarningCorridorRoads=[...(def.warningCorridorRoads??[])];
   activeDefaultRoute=[def.defaultRoute[0],def.defaultRoute[1]];
   activeExpresswayKeys=new Set(def.expresswayLinks??[]);
 

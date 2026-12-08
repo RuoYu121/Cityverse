@@ -66,7 +66,7 @@ import {
   createWaveRoofGeo,
 } from './maps/cbdGeometries';
 import type {CameraPreset, CameraPresetSpec, CitySceneData, MapId} from './maps/types';
-import {CITY_HALF_EXTENT, junctionRadii, names} from './network';
+import {activeHeroRoad, CITY_HALF_EXTENT, junctionRadii, names} from './network';
 import Ocean from './Ocean';
 import {
   createAsphaltTexture,
@@ -1816,18 +1816,80 @@ const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: Roa
   );
 });
 
-function RoadHighlights({roadLanes}: {roadLanes: RoadLaneItem[]}) {
+function CorridorBadgeProjector({
+  anchor,
+  targetRef,
+}: {
+  anchor: [number, number, number] | null;
+  targetRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const {camera, size, invalidate} = useThree();
+  const vec = useMemo(() => new Vector3(), []);
+
+  useEffect(() => {
+    invalidate();
+  }, [anchor, invalidate]);
+
+  useFrame(() => {
+    const el = targetRef.current;
+    if (!el) return;
+    if (!anchor) {
+      el.style.opacity = '0';
+      return;
+    }
+    vec.set(anchor[0], anchor[1], anchor[2]).project(camera);
+    if (vec.z < -1 || vec.z > 1) {
+      el.style.opacity = '0';
+      return;
+    }
+    const px = (vec.x * 0.5 + 0.5) * size.width;
+    const py = (-vec.y * 0.5 + 0.5) * size.height;
+    el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    el.style.opacity = '1';
+  });
+
+  return null;
+}
+
+function RoadHighlights({roadLanes, reducedMotion}: {roadLanes: RoadLaneItem[]; reducedMotion: boolean}) {
   const selected = useCity(s => s.selectedRoad);
   const replayEvents = useCity(s => s.replay?.frame.events);
   const signature = useCity(s => (s.replay ? '' : roadHighlights(s.sim)));
-  const hudHidden = useCity(s => s.hudHidden);
-  const sim = useCity(s => s.sim);
+
+  const materials = useMemo(
+    () => ({
+      closureStrobe: new MeshBasicMaterial({color: new Color(2.8, 0.36, 0.55), toneMapped: false}),
+      closurePillar: new MeshBasicMaterial({
+        color: '#ff3b63',
+        transparent: true,
+        opacity: 0.34,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+      }),
+      warnStrobe: new MeshBasicMaterial({color: new Color(2.3, 1.5, 0.22), toneMapped: false}),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      materials.closureStrobe.dispose();
+      materials.closurePillar.dispose();
+      materials.warnStrobe.dispose();
+    },
+    [materials],
+  );
 
   const textures = useMemo(() => {
     const width = 64;
     const height = 128;
+    const stripeHeight = 256;
     const surface = new Uint8Array(width * height * 4);
     const halo = new Uint8Array(width * height * 4);
+    const closureStripe = new Uint8Array(width * stripeHeight * 4);
+    const warnStripe = new Uint8Array(width * stripeHeight * 4);
+
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4;
@@ -1837,17 +1899,46 @@ function RoadHighlights({roadLanes}: {roadLanes: RoadLaneItem[]}) {
         surface[i + 3] = Math.round(Math.min(1, (1 - across) * 8) * Math.min(1, (1 - along) * 20) * 255);
         halo[i + 3] = Math.round((1 - across * across) ** 2 * Math.min(1, (1 - along) * 10) * 255);
       }
-    const make = (data: Uint8Array) => {
-      const map = new DataTexture(data, width, height, RGBAFormat);
+
+    for (let y = 0; y < stripeHeight; y++)
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const across = Math.abs(((x + 0.5) / width) * 2 - 1);
+        const along = Math.abs(((y + 0.5) / stripeHeight) * 2 - 1);
+        const edgeAlpha = Math.min(1, (1 - across) * 9) * Math.min(1, (1 - along) * 22);
+        const isFirst = Math.floor((x / width) * 2 + (y / stripeHeight) * 14) % 2 === 0;
+
+        // High-contrast red & white chevron deck for closed lanes
+        closureStripe[i] = isFirst ? 255 : 252;
+        closureStripe[i + 1] = isFirst ? 56 : 244;
+        closureStripe[i + 2] = isFirst ? 92 : 248;
+        closureStripe[i + 3] = Math.round(edgeAlpha * (isFirst ? 255 : 238));
+
+        // High-contrast amber & dark slate caution stripe for speed-limited lanes
+        warnStripe[i] = isFirst ? 251 : 46;
+        warnStripe[i + 1] = isFirst ? 191 : 40;
+        warnStripe[i + 2] = isFirst ? 36 : 32;
+        warnStripe[i + 3] = Math.round(edgeAlpha * (isFirst ? 252 : 210));
+      }
+
+    const make = (data: Uint8Array, w: number, h: number) => {
+      const map = new DataTexture(data, w, h, RGBAFormat);
       map.needsUpdate = true;
       return map;
     };
-    return {surface: make(surface), halo: make(halo)};
+    return {
+      surface: make(surface, width, height),
+      halo: make(halo, width, height),
+      closureStripe: make(closureStripe, width, stripeHeight),
+      warnStripe: make(warnStripe, width, stripeHeight),
+    };
   }, []);
   useEffect(
     () => () => {
       textures.surface.dispose();
       textures.halo.dispose();
+      textures.closureStripe.dispose();
+      textures.warnStripe.dispose();
     },
     [textures],
   );
@@ -1856,54 +1947,149 @@ function RoadHighlights({roadLanes}: {roadLanes: RoadLaneItem[]}) {
   const eventKeys = Object.keys(events);
   const primaryEventKey = eventKeys.find(k => events[k] === 'closure') ?? eventKeys[0];
 
+  useFrame(({clock}) => {
+    if (!eventKeys.length) return;
+    const pulse = reducedMotion ? 0.88 : 0.65 + 0.35 * Math.sin(clock.getElapsedTime() * 5.2);
+    materials.closureStrobe.color.setRGB(2.9 * pulse, 0.38 * pulse, 0.58 * pulse);
+    materials.closurePillar.opacity = reducedMotion ? 0.3 : 0.22 + 0.24 * pulse;
+    materials.warnStrobe.color.setRGB(2.4 * pulse, 1.55 * pulse, 0.24 * pulse);
+  });
+
   return (
     <>
       {roadLanes
         .filter(e => e.key === selected || events[e.key])
         .map(({key, from, to, start, end, dx, dz}) => {
           const kind = events[key];
-          const color = kind === 'closure' ? '#fb7185' : kind === 'hold' ? '#a78bfa' : kind ? '#f59e0b' : '#38d9c0';
+          const color = kind === 'closure' ? '#ff2e55' : kind === 'hold' ? '#a78bfa' : kind ? '#f59e0b' : '#38d9c0';
           const active = key === selected;
           const length = Math.hypot(end.x - start.x, end.z - start.z);
           const cx = (start.x + end.x) / 2;
           const cz = (start.z + end.z) / 2;
           const yaw = Math.atan2(dx, dz);
+          const isPrimaryDir = from < to;
+          const surfaceMap = kind === 'closure' ? textures.closureStripe : kind === 'speed' ? textures.warnStripe : textures.surface;
+          const barricadeOffsets = kind === 'closure' ? (length > 42 ? [-length * 0.4, 0, length * 0.4] : [-length * 0.36, length * 0.36]) : [];
 
           return (
             <group key={key} name={`road-highlight-${key}`} position={[cx, 0.225, cz]} rotation={[0, yaw, 0]}>
-              <mesh name="road-surface-halo" position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[6.8, length, 1]} renderOrder={1} raycast={() => null}>
+              <mesh
+                name="road-surface-halo"
+                position={[0, -0.002, 0]}
+                rotation={[-Math.PI / 2, 0, 0]}
+                scale={[kind === 'closure' ? 9.4 : kind === 'speed' ? 8.2 : 6.8, length, 1]}
+                renderOrder={1}
+                raycast={() => null}
+              >
                 <planeGeometry />
-                <meshBasicMaterial map={textures.halo} color={color} transparent opacity={active ? 0.36 : 0.24} blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+                <meshBasicMaterial
+                  map={textures.halo}
+                  color={color}
+                  transparent
+                  opacity={kind === 'closure' ? 0.44 : kind === 'speed' ? 0.34 : active ? 0.36 : 0.24}
+                  blending={AdditiveBlending}
+                  depthWrite={false}
+                  toneMapped={false}
+                />
               </mesh>
-              <mesh name="road-surface-glow" rotation={[-Math.PI / 2, 0, 0]} scale={[4.1, length, 1]} renderOrder={2} raycast={() => null}>
+              <mesh
+                name="road-surface-glow"
+                rotation={[-Math.PI / 2, 0, 0]}
+                scale={[kind === 'closure' ? 4.8 : kind === 'speed' ? 4.5 : 4.1, length, 1]}
+                renderOrder={2}
+                raycast={() => null}
+              >
                 <planeGeometry />
-                <meshStandardMaterial map={textures.surface} color={color} emissive={color} emissiveIntensity={kind ? 1.85 : active ? 1.5 : 0.9} roughness={1} metalness={0} transparent opacity={kind ? 0.88 : active ? 0.84 : 0.68} depthWrite={false} />
+                <meshStandardMaterial
+                  map={surfaceMap}
+                  color={kind === 'closure' || kind === 'speed' ? '#ffffff' : color}
+                  emissive={color}
+                  emissiveIntensity={kind === 'closure' ? 1.45 : kind === 'speed' ? 1.15 : kind ? 1.5 : active ? 1.5 : 0.9}
+                  roughness={1}
+                  metalness={0}
+                  transparent
+                  opacity={kind === 'closure' ? 0.95 : kind ? 0.88 : active ? 0.84 : 0.68}
+                  depthWrite={false}
+                />
               </mesh>
               {kind === 'closure' &&
-                [-length * 0.42, length * 0.42].map((offsetZ, idx) => (
-                  <group key={idx} position={[0, 0.55, offsetZ]}>
-                    <mesh>
-                      <boxGeometry args={[3.4, 0.52, 0.32]} />
-                      <meshBasicMaterial color={[2.1, 0.42, 0.52]} toneMapped={false} />
-                    </mesh>
-                    {[-1.1, 0, 1.1].map((bx, j) => (
-                      <mesh key={j} position={[bx, 0.02, 0]}>
-                        <boxGeometry args={[0.45, 0.56, 0.36]} />
-                        <meshStandardMaterial color="#f5f8fa" roughness={0.5} />
+                barricadeOffsets.map((offsetZ, idx) => (
+                  <group key={idx} position={[0, 0.02, offsetZ]}>
+                    {[-1.25, 1.25].map((lx, legIdx) => (
+                      <mesh key={legIdx} position={[lx, 0.5, 0]}>
+                        <boxGeometry args={[0.16, 1.0, 0.36]} />
+                        <meshStandardMaterial color="#1f2937" roughness={0.6} />
                       </mesh>
                     ))}
+                    <mesh position={[0, 0.92, 0]}>
+                      <boxGeometry args={[3.6, 0.62, 0.34]} />
+                      <meshBasicMaterial color={[2.5, 0.26, 0.42]} toneMapped={false} />
+                    </mesh>
+                    {[-1.15, 0, 1.15].map((bx, j) => (
+                      <mesh key={j} position={[bx, 0.93, 0]}>
+                        <boxGeometry args={[0.48, 0.66, 0.38]} />
+                        <meshStandardMaterial color="#f8fafc" roughness={0.4} />
+                      </mesh>
+                    ))}
+                    {[-1.68, 1.68].map((cxCone, coneIdx) => (
+                      <mesh key={`cone-${coneIdx}`} position={[cxCone, 0.48, 0.55]}>
+                        <coneGeometry args={[0.32, 0.9, 8]} />
+                        <meshStandardMaterial color="#ff6b2b" emissive="#ff521b" emissiveIntensity={0.7} roughness={0.45} />
+                      </mesh>
+                    ))}
+                    {(idx === 0 || idx === barricadeOffsets.length - 1) && (
+                      <group position={[1.75, 0, 0]}>
+                        <mesh position={[0, 1.65, 0]}>
+                          <cylinderGeometry args={[0.09, 0.11, 3.3, 8]} />
+                          <meshStandardMaterial color="#273644" roughness={0.5} metalness={0.4} />
+                        </mesh>
+                        <mesh position={[0, 3.45, 0]} material={materials.closureStrobe}>
+                          <sphereGeometry args={[0.5, 12, 10]} />
+                        </mesh>
+                        <mesh position={[0, 6.1, 0]} renderOrder={4} raycast={() => null} material={materials.closurePillar}>
+                          <cylinderGeometry args={[0.16, 0.58, 5.4, 12, 1, true]} />
+                        </mesh>
+                      </group>
+                    )}
                   </group>
                 ))}
-              {kind && !hudHidden && (key === primaryEventKey || key === selected) && (
-                <Html position={[0, 5.2, 0]} center zIndexRange={[20, 0]} style={{pointerEvents: 'none'}}>
-                  <div className={`hud-card-3d hud-event-badge ${kind === 'closure' ? 'is-closure' : 'is-warn'}`}>
-                    <strong>{kind === 'closure' ? '⛔ 封路中' : kind === 'hold' ? '⏳ 下游保持' : '⚠ 限速预警'}</strong>
-                    <span>
-                      {names[from]} → {names[to]}
-                      {kind === 'speed' ? ` · ${(sim.roadSpeed(key) * 3.6).toFixed(0)} km/h` : ''}
-                    </span>
-                  </div>
-                </Html>
+              {kind === 'closure' && isPrimaryDir && (
+                <group position={[0, 0.02, 0]}>
+                  {[-1.35, 1.35].map((px, i) => (
+                    <mesh key={i} position={[px, 2.1, 0]}>
+                      <cylinderGeometry args={[0.07, 0.09, 4.2, 8]} />
+                      <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.5} />
+                    </mesh>
+                  ))}
+                  <mesh position={[0, 3.85, 0]}>
+                    <boxGeometry args={[3.1, 1.28, 0.22]} />
+                    <meshBasicMaterial color={[2.3, 0.24, 0.38]} toneMapped={false} />
+                  </mesh>
+                  <mesh position={[0, 3.85, 0]}>
+                    <boxGeometry args={[2.1, 0.34, 0.26]} />
+                    <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.65} roughness={0.3} />
+                  </mesh>
+                </group>
+              )}
+              {kind === 'speed' &&
+                [-length * 0.4, length * 0.4].map((offsetZ, idx) => (
+                  <group key={`warn-${idx}`} position={[1.72, 0.02, offsetZ]}>
+                    <mesh position={[0, 1.25, 0]}>
+                      <cylinderGeometry args={[0.08, 0.1, 2.5, 8]} />
+                      <meshStandardMaterial color="#273644" roughness={0.5} metalness={0.4} />
+                    </mesh>
+                    <mesh position={[0, 2.68, 0]} material={materials.warnStrobe}>
+                      <sphereGeometry args={[0.4, 10, 8]} />
+                    </mesh>
+                  </group>
+                ))}
+              {kind === 'speed' && isPrimaryDir && (
+                <group position={[0, 2.95, 0]} rotation={[0, 0, Math.PI / 4]}>
+                  <mesh>
+                    <boxGeometry args={[1.2, 1.2, 0.2]} />
+                    <meshBasicMaterial color={[2.2, 1.42, 0.22]} toneMapped={false} />
+                  </mesh>
+                </group>
               )}
             </group>
           );
@@ -2196,6 +2382,11 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
   const spawnStart = useCity(s => s.spawnStart);
   const heatmap3D = useCity(s => s.heatmap3D);
   const activeDemo = useCity(s => s.activeDemo);
+  const hudHidden = useCity(s => s.hudHidden);
+  const replayEvents = useCity(s => s.replay?.frame.events);
+  const eventSignature = useCity(s => (s.replay ? '' : roadHighlights(s.sim)));
+  const sim = useCity(s => s.sim);
+  const eventBadgeRef = useRef<HTMLDivElement>(null);
   const hour = useCity(s => dayState(s.dayElapsed, s.daylightMode).hour);
   const metrics = useCity(s => s.replay?.frame.metrics ?? s.sim.history.at(-1));
   const scene = useMemo(() => getCityScene(mapId), [mapId]);
@@ -2208,6 +2399,38 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
       })),
     [mapId],
   );
+  const eventSummary = useMemo(() => {
+    const events = replayEvents ?? Object.fromEntries(eventSignature.split(',').filter(Boolean).map(e => e.split(':')));
+    const eventKeys = Object.keys(events);
+    if (!eventKeys.length) return null;
+    const closedPairKeys = new Set<string>();
+    const speedPairKeys = new Set<string>();
+    for (const k of eventKeys) {
+      const [a, b] = k.split('-').map(Number);
+      const pk = a < b ? `${a}-${b}` : `${b}-${a}`;
+      if (events[k] === 'closure') closedPairKeys.add(pk);
+      else if (events[k] === 'speed') speedPairKeys.add(pk);
+    }
+    const primaryKey =
+      (events[activeHeroRoad] ? activeHeroRoad : undefined) ??
+      eventKeys.find(k => events[k] === 'closure') ??
+      eventKeys[0];
+    const lane = roadLanes.find(l => l.key === primaryKey);
+    if (!lane) return null;
+    const kind = events[primaryKey];
+    const x = (lane.start.x + lane.end.x) / 2;
+    const z = (lane.start.z + lane.end.z) / 2;
+    const speedKmh = kind === 'speed' ? (sim.roadSpeed(primaryKey) * 3.6).toFixed(0) : '';
+    return {
+      kind,
+      closedCount: closedPairKeys.size,
+      speedCount: speedPairKeys.size,
+      fromName: names[lane.from],
+      toName: names[lane.to],
+      speedKmh,
+      anchor: [x, 9.2, z] as [number, number, number],
+    };
+  }, [replayEvents, eventSignature, roadLanes, sim]);
 
   const [viewRequest, setViewRequest] = useState<{preset: ViewPreset; nonce: number}>({
     preset: 'perspective',
@@ -2424,6 +2647,31 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         </div>
       )}
 
+      {eventSummary && !hudHidden && (
+        <div
+          ref={eventBadgeRef}
+          className={`hud-card-3d hud-event-badge hud-projected-event ${eventSummary.kind === 'closure' ? 'is-closure' : 'is-warn'}`}
+          style={{opacity: 0}}
+        >
+          <strong>
+            {eventSummary.kind === 'closure'
+              ? eventSummary.closedCount > 1
+                ? `⛔ 联合封路管制 · ${eventSummary.closedCount} 段双向封控`
+                : '⛔ 封路中'
+              : eventSummary.kind === 'hold'
+                ? '⏳ 下游保持'
+                : eventSummary.speedCount > 1
+                  ? `⚠ 走廊预警限流 · ${eventSummary.speedCount} 段双向限速`
+                  : '⚠ 限速预警'}
+          </strong>
+          <span>
+            {eventSummary.fromName} ↔ {eventSummary.toName}
+            {eventSummary.kind === 'closure' && eventSummary.closedCount > 1 ? ' 等主干道 · 自动改道' : ''}
+            {eventSummary.kind === 'speed' ? ` · ${eventSummary.speedKmh} km/h` : ''}
+          </span>
+        </div>
+      )}
+
       <Canvas
         key={String(lowQuality)}
         frameloop="demand"
@@ -2451,7 +2699,8 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         <HeatmapOverlay3D key={`heat-${mapId}`} roadLanes={roadLanes} />
         <JunctionMarkers key={`junc-${mapId}`} />
         <RoadHitTargets key={`hit-${mapId}`} roadLanes={roadLanes} />
-        <RoadHighlights key={`hl-${mapId}`} roadLanes={roadLanes} />
+        <RoadHighlights key={`hl-${mapId}`} roadLanes={roadLanes} reducedMotion={reducedMotion} />
+        <CorridorBadgeProjector anchor={eventSummary && !hudHidden ? eventSummary.anchor : null} targetRef={eventBadgeRef} />
         <NavigationRoute reducedMotion={reducedMotion} />
         <SelectedVehicleVisuals reducedMotion={reducedMotion} />
         <CameraRig viewRequest={viewRequest} presets={scene.cameraPresets} mapId={mapId} reducedMotion={reducedMotion} />
