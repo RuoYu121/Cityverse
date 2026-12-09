@@ -1265,12 +1265,15 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     <>
       {VEHICLE_CLASSES.map(cls => {
         const spec = vehicleSet.classes[cls];
-        const handlePick = (event: {instanceId?: number; stopPropagation: () => void}) => {
+        const handlePick = (event: {instanceId?: number; delta?: number; stopPropagation: () => void}) => {
+          if ((event.delta ?? 0) > 6) return;
           if (event.instanceId === undefined || useCity.getState().replay) return;
           const id = classIds.current[cls][event.instanceId];
           if (id === undefined || id < 0) return;
           event.stopPropagation();
-          useCity.getState().selectVehicle(id);
+          const state = useCity.getState();
+          if (state.junctionCardOpen) state.setJunctionCardOpen(false);
+          state.selectVehicle(id);
         };
         return (
           <group key={cls}>
@@ -1506,15 +1509,18 @@ const RIBBON_FRAGMENT = /* glsl */ `
 
   void main() {
     if (vUv.x > uProgress + 0.008) discard;
-    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.045), uProgress + 0.008, vUv.x);
+    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.05), uProgress + 0.008, vUv.x);
     float distAcross = abs(vUv.y - 0.5) * 2.0;
-    float outerAlpha = 1.0 - smoothstep(0.72, 1.0, distAcross);
-    float coreMix = 1.0 - smoothstep(0.32, 0.72, distAcross);
-    float wave = 0.68 + 0.32 * sin(vUv.x * 46.0 - uTime * 6.4);
-    float tipGlow = exp(-abs(vUv.x - uProgress) * 36.0) * 0.65;
-    vec3 rimCol = vec3(0.04, 0.25, 0.34);
+    float outerAlpha = 1.0 - smoothstep(0.76, 1.0, distAcross);
+    float bodyMix = 1.0 - smoothstep(0.24, 0.76, distAcross);
+    float spineMix = 1.0 - smoothstep(0.0, 0.24, distAcross);
+    float wave = 0.74 + 0.26 * sin(vUv.x * 46.0 - uTime * 6.4);
+    float tipGlow = exp(-abs(vUv.x - uProgress) * 26.0) * 1.45;
+    vec3 rimCol = vec3(0.03, 0.2, 0.28);
     vec3 coreCol = uColor * (wave + tipGlow);
-    vec3 col = mix(rimCol, coreCol, coreMix);
+    vec3 spineCol = vec3(0.78, 1.0, 0.97) * (1.0 + tipGlow * 0.7);
+    vec3 col = mix(rimCol, coreCol, bodyMix);
+    col = mix(col, spineCol, spineMix);
     gl_FragColor = vec4(col, outerAlpha * headMask * uOpacity);
   }
 `;
@@ -1522,59 +1528,80 @@ const RIBBON_FRAGMENT = /* glsl */ `
 function GrowingGpuRibbon({
   points,
   reducedMotion,
+  exiting,
 }: {
   points: Array<[number, number, number]>;
   reducedMotion: boolean;
+  exiting: boolean;
 }) {
   const {invalidate} = useThree();
   const geometry = useMemo(() => buildRibbonGeometry(points, 1.15), [points]);
-  const linePoints = useMemo(() => points.map(([x, , z]) => [x, 0.85, z] as [number, number, number]), [points]);
   const beadRef = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const uniforms = useMemo(
     () => ({
-      uProgress: {value: reducedMotion ? 1 : 0.28},
+      uProgress: {value: reducedMotion ? 1 : 0},
       uOpacity: {value: 0.94},
       uTime: {value: 0},
-      uColor: {value: new Color('#36ffe6')},
+      uColor: {value: new Color('#22f5dc')},
     }),
     [geometry, reducedMotion],
   );
-  const progressRef = useRef(reducedMotion ? 1 : 0.28);
+  const progressRef = useRef(reducedMotion ? 1 : 0);
+  const exitRef = useRef(0);
 
   useEffect(() => {
-    progressRef.current = reducedMotion ? 1 : 0.28;
+    progressRef.current = reducedMotion ? 1 : 0;
+    exitRef.current = 0;
     uniforms.uProgress.value = progressRef.current;
+    uniforms.uOpacity.value = 0.94;
     invalidate();
     return () => geometry.dispose();
   }, [geometry, uniforms, reducedMotion, invalidate]);
 
+  useEffect(() => {
+    if (exiting) invalidate();
+  }, [exiting, invalidate]);
+
   useFrame(({clock}, delta) => {
     const dt = Math.min(delta, 0.05);
     uniforms.uTime.value = clock.elapsedTime;
-    if (progressRef.current < 1) {
-      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.55);
-      uniforms.uProgress.value = easeOutCubic(progressRef.current);
+    if (!exiting && progressRef.current < 1) {
+      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.85);
+      uniforms.uProgress.value = easeOutExpo(progressRef.current);
+    } else if (exiting && exitRef.current < 1) {
+      exitRef.current = reducedMotion ? 1 : Math.min(1, exitRef.current + dt / 0.32);
     }
+    const exitFade = exiting ? 1 - exitRef.current * exitRef.current : 1;
+    uniforms.uOpacity.value = 0.94 * exitFade;
+
+    const currentProgress = uniforms.uProgress.value;
     const beads = beadRef.current;
     if (beads && points.length >= 2) {
       const t = reducedMotion ? 0.35 : clock.elapsedTime * 0.42;
       const count = 4;
       for (let i = 0; i < count; i++) {
-        const frac = ((t + i / count) % 1) * (points.length - 1);
+        const u = (t + i / count) % 1;
+        if (u > currentProgress - 0.02 || exitFade <= 0.02) {
+          dummy.scale.setScalar(0);
+          dummy.updateMatrix();
+          beads.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const frac = u * (points.length - 1);
         const idx = Math.floor(frac);
         const sub = frac - idx;
         const a = points[idx];
         const b = points[Math.min(idx + 1, points.length - 1)];
-        dummy.position.set(a[0] + (b[0] - a[0]) * sub, 0.95, a[2] + (b[2] - a[2]) * sub);
-        dummy.scale.setScalar(0.55);
+        dummy.position.set(a[0] + (b[0] - a[0]) * sub, 0.92, a[2] + (b[2] - a[2]) * sub);
+        dummy.scale.setScalar(0.54 * exitFade);
         dummy.updateMatrix();
         beads.setMatrixAt(i, dummy.matrix);
       }
       beads.count = count;
       beads.instanceMatrix.needsUpdate = true;
     }
-    if (!reducedMotion || progressRef.current < 1) invalidate();
+    if (!reducedMotion || progressRef.current < 1 || (exiting && exitRef.current < 1)) invalidate();
   });
 
   return (
@@ -1590,16 +1617,24 @@ function GrowingGpuRibbon({
           toneMapped={false}
         />
       </mesh>
-      <Line name="vehicle-trajectory-core" points={linePoints} color="#9cfff4" lineWidth={3.2} renderOrder={6} raycast={() => null} />
       <instancedMesh ref={beadRef} args={[undefined, undefined, 4]} renderOrder={7} frustumCulled={false} raycast={() => null}>
         <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial color={[0.6, 2.2, 1.9]} toneMapped={false} />
+        <meshBasicMaterial color={[0.65, 2.2, 1.9]} toneMapped={false} />
       </instancedMesh>
     </>
   );
 }
 
-/** Selected vehicle: 4-corner precision bracket reticle + non-blocking projected compact chip + vivid GPU trajectory. */
+type VisualSelectionState = {
+  carId: number;
+  pathKey: string;
+  points: Array<[number, number, number]>;
+  pose: {x: number; z: number; angle: number};
+  boxDims: {hw: number; hl: number; roofY: number};
+  exiting: boolean;
+};
+
+/** Selected vehicle: 4-corner precision bracket reticle + non-blocking projected compact chip + animated GPU trajectory. */
 function SelectedVehicleVisuals({
   reducedMotion,
   badgeRef,
@@ -1618,7 +1653,10 @@ function SelectedVehicleVisuals({
   const reticleRef = useRef<Group>(null);
   const projVec = useMemo(() => new Vector3(), []);
   const animT = useRef(0);
+  const exitT = useRef(0);
   const lastSelId = useRef<number | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const [visualState, setVisualState] = useState<VisualSelectionState | null>(null);
 
   const liveCar = !replay && inspection && !inspection.arrived ? sim.cars.find(c => c.id === inspection.id) : undefined;
   const pose = useMemo(() => (liveCar ? carPose(liveCar) : null), [liveCar, revision]);
@@ -1636,33 +1674,70 @@ function SelectedVehicleVisuals({
           : {hw: 1.06, hl: 1.95, roofY: 1.4};
 
   useEffect(() => {
-    const nextId = liveCar?.id ?? null;
-    if (lastSelId.current !== nextId) {
-      animT.current = reducedMotion ? 1 : 0;
-      lastSelId.current = nextId;
+    if (liveCar && pose) {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      if (lastSelId.current !== liveCar.id) {
+        animT.current = reducedMotion ? 1 : 0;
+        lastSelId.current = liveCar.id;
+      }
+      exitT.current = 0;
+      setVisualState({
+        carId: liveCar.id,
+        pathKey,
+        points: activePoints,
+        pose,
+        boxDims,
+        exiting: false,
+      });
+    } else {
+      lastSelId.current = null;
+      setVisualState(prev => {
+        if (!prev || prev.exiting) return prev;
+        if (reducedMotion) return null;
+        if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = window.setTimeout(() => {
+          setVisualState(null);
+          exitTimerRef.current = null;
+        }, 340);
+        return {...prev, exiting: true};
+      });
     }
     invalidate();
-  }, [liveCar?.id, pathKey, reducedMotion, invalidate]);
+  }, [liveCar?.id, pathKey, pose?.x, pose?.z, pose?.angle, activePoints, reducedMotion, invalidate]);
+
+  useEffect(
+    () => () => {
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+    },
+    [],
+  );
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const el = badgeRef.current;
-    if (liveCar && pose) {
-      if (animT.current < 1) {
+    if (visualState) {
+      if (!visualState.exiting && animT.current < 1) {
         animT.current = reducedMotion ? 1 : Math.min(1, animT.current + dt / 0.42);
+        invalidate();
+      } else if (visualState.exiting && exitT.current < 1) {
+        exitT.current = reducedMotion ? 1 : Math.min(1, exitT.current + dt / 0.32);
         invalidate();
       }
       const e = easeOutExpo(animT.current);
+      const shrink = visualState.exiting ? 1 - 0.28 * exitT.current * exitT.current : 1;
       if (reticleRef.current) {
-        reticleRef.current.position.set(pose.x, 0, pose.z);
-        reticleRef.current.rotation.set(0, pose.angle, 0);
-        reticleRef.current.scale.setScalar(1.38 - 0.32 * e);
+        reticleRef.current.position.set(visualState.pose.x, 0, visualState.pose.z);
+        reticleRef.current.rotation.set(0, visualState.pose.angle, 0);
+        reticleRef.current.scale.setScalar((1.38 - 0.32 * e) * shrink);
       }
       if (el) {
         if (hudHidden || spawnMode) {
           el.style.opacity = '0';
         } else {
-          projVec.set(pose.x, boxDims.roofY + 0.55, pose.z).project(camera);
+          projVec.set(visualState.pose.x, visualState.boxDims.roofY + 0.55, visualState.pose.z).project(camera);
           if (projVec.z < -1 || projVec.z > 1) {
             el.style.opacity = '0';
           } else {
@@ -1678,22 +1753,22 @@ function SelectedVehicleVisuals({
     }
   });
 
-  const endPt = activePoints.at(-1);
+  const endPt = visualState?.points.at(-1);
 
   return (
     <>
-      {liveCar && activePoints.length >= 2 && (
+      {visualState && visualState.points.length >= 2 && (
         <>
-          <GrowingGpuRibbon key={pathKey} points={activePoints} reducedMotion={reducedMotion} />
-          {endPt && <WaypointPin position={endPt} color="#58b4ff" scale={1.15} reducedMotion={reducedMotion} />}
+          <GrowingGpuRibbon key={visualState.pathKey} points={visualState.points} reducedMotion={reducedMotion} exiting={visualState.exiting} />
+          {endPt && !visualState.exiting && <WaypointPin position={endPt} color="#58b4ff" scale={1.15} reducedMotion={reducedMotion} />}
         </>
       )}
-      {liveCar && pose && (
-        <group ref={reticleRef} position={[pose.x, 0, pose.z]} rotation={[0, pose.angle, 0]}>
-          <CornerBracketReticle halfW={boxDims.hw} halfL={boxDims.hl} color="#38d9c0" opacity={0.96} />
+      {visualState && (
+        <group ref={reticleRef} position={[visualState.pose.x, 0, visualState.pose.z]} rotation={[0, visualState.pose.angle, 0]}>
+          <CornerBracketReticle halfW={visualState.boxDims.hw} halfL={visualState.boxDims.hl} color="#38d9c0" opacity={visualState.exiting ? 0.35 : 0.96} />
           <mesh position={[0, 0.32, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
-            <ringGeometry args={[Math.max(boxDims.hw, boxDims.hl) + 0.45, Math.max(boxDims.hw, boxDims.hl) + 0.72, 32]} />
-            <meshBasicMaterial color="#38f5e0" transparent opacity={0.75} toneMapped={false} side={DoubleSide} />
+            <ringGeometry args={[Math.max(visualState.boxDims.hw, visualState.boxDims.hl) + 0.45, Math.max(visualState.boxDims.hw, visualState.boxDims.hl) + 0.72, 32]} />
+            <meshBasicMaterial color="#38f5e0" transparent opacity={visualState.exiting ? 0.25 : 0.75} toneMapped={false} side={DoubleSide} />
           </mesh>
         </group>
       )}
@@ -1752,6 +1827,7 @@ const JunctionMarkers = memo(function JunctionMarkers() {
                   }
                   return;
                 }
+                if (state.inspection) state.selectVehicle(null);
                 useCity.setState({selected: n.id, junctionCardOpen: true});
               }}
             >
@@ -1827,7 +1903,11 @@ const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: Roa
           position={[(start.x + end.x) / 2, 0.45, (start.z + end.z) / 2]}
           rotation={[0, Math.atan2(dx, dz), 0]}
           onClick={event => {
+            if (event.delta > 5) return;
             event.stopPropagation();
+            const state = useCity.getState();
+            if (state.inspection) state.selectVehicle(null);
+            if (state.junctionCardOpen) state.setJunctionCardOpen(false);
             useCity.setState({selectedRoad: key});
           }}
         >
@@ -2414,8 +2494,52 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
   const sim = useCity(s => s.sim);
   const eventBadgeRef = useRef<HTMLDivElement>(null);
   const vehicleBadgeRef = useRef<HTMLDivElement>(null);
+  const pointerDownRef = useRef<{x: number; y: number} | null>(null);
+  const chipExitTimerRef = useRef<number | null>(null);
+  const [displayChip, setDisplayChip] = useState<{
+    id: number;
+    cls: VehicleClass;
+    speedKmh: string;
+    destName: string;
+    isWait: boolean;
+    closing: boolean;
+  } | null>(null);
   const liveSelCar = !isReplay && inspection && !inspection.arrived ? sim.cars.find(c => c.id === inspection.id) : undefined;
-  const selVehicleCls = liveSelCar ? vehicleClassFor(liveSelCar.id) : 'sedan';
+
+  useEffect(() => {
+    if (liveSelCar && !hudHidden && !spawnMode) {
+      if (chipExitTimerRef.current !== null) {
+        window.clearTimeout(chipExitTimerRef.current);
+        chipExitTimerRef.current = null;
+      }
+      setDisplayChip({
+        id: liveSelCar.id,
+        cls: vehicleClassFor(liveSelCar.id),
+        speedKmh: (liveSelCar.speed * 3.6).toFixed(0),
+        destName: names[liveSelCar.path[liveSelCar.path.length - 1]],
+        isWait: liveSelCar.speed < 1,
+        closing: false,
+      });
+    } else {
+      setDisplayChip(prev => {
+        if (!prev || prev.closing) return prev;
+        if (reducedMotion || hudHidden || spawnMode) return null;
+        if (chipExitTimerRef.current !== null) window.clearTimeout(chipExitTimerRef.current);
+        chipExitTimerRef.current = window.setTimeout(() => {
+          setDisplayChip(null);
+          chipExitTimerRef.current = null;
+        }, 270);
+        return {...prev, closing: true};
+      });
+    }
+  }, [liveSelCar?.id, inspection?.speed, inspection?.path, hudHidden, spawnMode, reducedMotion]);
+
+  useEffect(
+    () => () => {
+      if (chipExitTimerRef.current !== null) window.clearTimeout(chipExitTimerRef.current);
+    },
+    [],
+  );
   const hour = useCity(s => dayState(s.dayElapsed, s.daylightMode).hour);
   const metrics = useCity(s => s.replay?.frame.metrics ?? s.sim.history.at(-1));
   const scene = useMemo(() => getCityScene(mapId), [mapId]);
@@ -2525,7 +2649,13 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
   }
 
   return (
-    <div ref={stageRef} style={{width: '100%', height: '100%', position: 'relative'}}>
+    <div
+      ref={stageRef}
+      onPointerDown={e => {
+        pointerDownRef.current = {x: e.clientX, y: e.clientY};
+      }}
+      style={{width: '100%', height: '100%', position: 'relative'}}
+    >
       <div className="city-toolbar">
         <div className="city-toolbar-row">
           <CityClock />
@@ -2676,20 +2806,22 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         </div>
       )}
 
-      {liveSelCar && !hudHidden && !spawnMode && (
+      {displayChip && !hudHidden && !spawnMode && (
         <div ref={vehicleBadgeRef} className="hud-vehicle-chip" style={{opacity: 0}}>
-          <div className="hud-vehicle-row">
-            <strong>#{liveSelCar.id} {CLASS_LABELS[selVehicleCls]}</strong>
-            <span className={liveSelCar.speed < 1 ? 'is-wait' : 'is-go'}>
-              {(liveSelCar.speed * 3.6).toFixed(0)} km/h
-            </span>
-            <button onClick={() => useCity.getState().setFollowing(!following)}>
-              {following ? '停跟' : '跟随'}
-            </button>
-            <button onClick={() => useCity.getState().selectVehicle(null)} aria-label="取消选中">✕</button>
-          </div>
-          <div className="hud-vehicle-dest">
-            → {names[liveSelCar.path[liveSelCar.path.length - 1]]}
+          <div key={displayChip.id} className={`hud-vehicle-chip-inner${displayChip.closing ? ' is-closing' : ''}`}>
+            <div className="hud-vehicle-row">
+              <strong>#{displayChip.id} {CLASS_LABELS[displayChip.cls]}</strong>
+              <span className={displayChip.isWait ? 'is-wait' : 'is-go'}>
+                {displayChip.speedKmh} km/h
+              </span>
+              <button onClick={() => useCity.getState().setFollowing(!following)}>
+                {following ? '停跟' : '跟随'}
+              </button>
+              <button onClick={() => useCity.getState().selectVehicle(null)} aria-label="取消选中">✕</button>
+            </div>
+            <div className="hud-vehicle-dest">
+              → {displayChip.destName}
+            </div>
           </div>
         </div>
       )}
@@ -2734,6 +2866,13 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         onCreated={({gl}) => {
           gl.shadowMap.type = PCFSoftShadowMap;
           gl.toneMappingExposure = 0.96;
+        }}
+        onPointerMissed={e => {
+          const down = pointerDownRef.current;
+          if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+          const state = useCity.getState();
+          if (state.inspection) state.selectVehicle(null);
+          if (state.junctionCardOpen) state.setJunctionCardOpen(false);
         }}
       >
         <color attach="background" args={['#1d3a4d']} />

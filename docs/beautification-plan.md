@@ -237,3 +237,9 @@
 - [x] **点击车辆轨迹 + 超轻量透明浮标 (`src/City.tsx` / `style.css`)**：车身/车窗/顶饰统一可点选；轨迹丝带增宽抬升至 `0.78m` 并在 `NormalBlending` 下呈现深青描边+亮青波纹+4 颗流光指示粒子+终点棱锥；移除阻塞车体的大尺寸浮卡，改用投影在车顶上方 `24px` 处的超紧凑半透明毛玻璃微胶囊（`.hud-vehicle-chip`，`rgba(10,22,36,0.28)` + 引线）
 - [x] **360° 广州外围都会环境 (`src/Ocean.tsx`)**：补齐外延干道、梯级城市建筑群、东侧珠江公园绿带、南侧临江带状公园、珠江水系、猎德/广州大桥与南岸广州塔（含发光腰环与航标灯），并修正外围地面着色器线性色空间保证日夜融合自然
 - [x] **Git 阶段保存**：提交 Phase 8.3 快照并同步至 `10.40.12.22`
+
+### Phase 8.4：车辆轨迹非线性生长/淡出动画、浮标弹簧动效与点击空白关闭（已完成）
+- [x] **恢复轨迹非线性生长与平滑淡出 (`src/City.tsx`)**：移除遮挡进度的静态全长 `<Line>`，将亮青内芯与彗星光头（`tipGlow`）直接融进 `RIBBON_FRAGMENT` 着色器；起点从 `uProgress = 0` 触发 `0.85s easeOutExpo` 非线性前向生长并逐一解锁行进流光粒子，取消选中时保留状态 `340ms` 执行非线性 `easeInQuad` 淡出与准星收缩
+- [x] **车顶半透明微浮标非线性进出场 (`src/City.tsx` / `src/style.css`)**：将 `.hud-vehicle-chip` 拆分为外层 3D 实时投影定位容器与内层 `.hud-vehicle-chip-inner`，通过 `@keyframes vehicleChipIn`（`0.38s` 弹性过冲曲线）与 `.is-closing` `@keyframes vehicleChipOut`（`0.26s` 加速收起曲线）实现丝滑进出场且全程跟随车顶上方
+- [x] **点击别处智能关闭（含防拖拽误触） (`src/City.tsx`)**：在 `stageRef` 记录 `pointerDown` 坐标并在 `<Canvas onPointerMissed>`、`RoadHitTargets` 与 `JunctionMarkers` 中区分拖拽（`> 6px`）与有效点击——拖拽旋转视角保留选中车辆，点击路面、公园、建筑、水系或天空即刻平滑关闭车辆浮标与轨迹
+- [x] **Git 阶段保存**：提交 Phase 8.4 快照并同步至 `10.40.12.22`
