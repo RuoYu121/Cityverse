@@ -554,7 +554,7 @@ export function buildZhujiangScene(): CitySceneData {
       citySurfaces.push({
         points: chamferPolygon(p.interior, 3.0, 3),
         top: isHuachengPark || isTianheSchoolNorth ? 0.52 : 0.56,
-        depth: 0.12,
+        depth: 0.10,
         color: isHuachengPark ? '#d2cbb9' : isTianheSchoolNorth ? '#cbc4b2' : '#b2b1a3',
         kind: 'paving',
       });

@@ -466,8 +466,8 @@ const SurfaceBatch = memo(function SurfaceBatch({
         const g = new ExtrudeGeometry(shape, {
           depth: s.depth,
           bevelEnabled: useBevel,
-          bevelThickness: kind === 'grass' ? 0.028 : kind === 'paving' ? 0.022 : 0,
-          bevelSize: kind === 'grass' ? 0.28 : kind === 'paving' ? 0.14 : 0,
+          bevelThickness: kind === 'grass' ? 0.028 : kind === 'paving' ? 0.016 : 0,
+          bevelSize: kind === 'grass' ? 0.24 : kind === 'paving' ? 0.09 : 0,
           bevelSegments: kind === 'grass' ? 2 : 1,
           steps: 1,
         });
@@ -475,6 +475,22 @@ const SurfaceBatch = memo(function SurfaceBatch({
         g.computeBoundingBox();
         const maxY = g.boundingBox?.max.y ?? s.depth;
         g.translate(0, s.top - maxY, 0);
+
+        const norm = g.getAttribute('normal');
+        if (norm) {
+          for (let i = 0; i < norm.count; i++) {
+            const nx = norm.getX(i);
+            const ny = norm.getY(i);
+            const nz = norm.getZ(i);
+            const len = Math.hypot(nx, ny, nz);
+            if (!Number.isFinite(nx + ny + nz) || len < 0.01) {
+              norm.setXYZ(i, 0, 1, 0);
+            } else {
+              norm.setXYZ(i, nx / len, ny / len, nz / len);
+            }
+          }
+          norm.needsUpdate = true;
+        }
 
         const pos = g.getAttribute('position');
         const count = pos.count;

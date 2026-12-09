@@ -16,6 +16,7 @@ export default function TrafficTrend() {
   const latest = useCity(s => s.sim.history.at(-1));
   const dayElapsed = useCity(s => s.dayElapsed);
   const daylightMode = useCity(s => s.daylightMode);
+  const uiTheme = useCity(s => s.uiTheme);
 
   useEffect(() => {
     const target = element.current!;
@@ -33,7 +34,10 @@ export default function TrafficTrend() {
   useEffect(() => {
     const day = dayState(dayElapsed, daylightMode);
     const atm = dayAtmosphere(day.hour);
-    const isLight = daylightMode === 'day' || (daylightMode === 'auto' && atm.nightLights <= 0.52 && atm.golden < 0.28);
+    const isLight =
+      uiTheme === 'light' ||
+      (uiTheme === 'auto' &&
+        (daylightMode === 'day' || (daylightMode === 'auto' && atm.nightLights <= 0.52 && atm.golden < 0.28)));
     const axisCol = isLight ? '#526b7a' : '#8ea8b8';
     const splitCol = isLight ? 'rgba(20, 48, 68, 0.10)' : 'rgba(148, 226, 213, 0.09)';
     const primaryCol = isLight ? '#0d8a86' : '#38d9c0';
@@ -87,7 +91,7 @@ export default function TrafficTrend() {
       ],
     };
     chart.current?.setOption(option);
-  }, [sim, latest, dayElapsed, daylightMode]);
+  }, [sim, latest, dayElapsed, daylightMode, uiTheme]);
 
   return <div ref={element} className="chart" role="img" aria-label="在途车辆和低速车辆占比趋势"/>;
 }

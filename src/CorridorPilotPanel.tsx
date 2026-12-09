@@ -202,7 +202,7 @@ export default function CorridorPilotPanel() {
   return <details
     id="corridor-pilot"
     ref={detailsRef}
-    className="corridor-pilot experiment-panel"
+    className="corridor-pilot experiment-panel lab-card"
     onToggle={e => {
       if (e.currentTarget.open && !result && !busy && !autoRanRef.current) {
         autoRanRef.current = true;
@@ -210,14 +210,17 @@ export default function CorridorPilotPanel() {
       }
     }}
   >
-    <summary>三路口走廊（矢量视图与对照表）</summary>
-    <div className="replay-actions">
-      <button onClick={run} disabled={busy || loading}>运行走廊案例</button>
+    <summary><span><span className="eyebrow">CORRIDOR BENCHMARK</span><strong>三路口走廊试点（矢量视图与对照表）</strong></span><b>展开 ↗</b></summary>
+    <div className="replay-actions corridor-toolbar">
+      <button className="primary" onClick={run} disabled={busy || loading}>运行走廊案例</button>
       {busy && <button onClick={() => { stop(); setStatus('走廊运行已取消'); }}>取消运行</button>}
-      <label>导入案例 JSON<input aria-label="导入走廊案例" type="file" accept=".json,application/json" disabled={busy || loading}
-        onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void importCase(file); event.currentTarget.value = ''; }}/></label>
+      <label className="file-upload-pill">
+        <span>📂 导入案例 JSON</span>
+        <input className="sr-only-file" aria-label="导入走廊案例" type="file" accept=".json,application/json" disabled={busy || loading}
+          onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void importCase(file); event.currentTarget.value = ''; }}/>
+      </label>
       <button onClick={() => saveJson(`cityverse-corridor-${input.seed}-case.json`, input)}>下载案例 JSON</button>
-      <label>策略 B<select aria-label="走廊策略 B" value={input.comparison ?? 'fixed'} disabled={busy || loading}
+      <label className="inline-select-label">策略 B<select aria-label="走廊策略 B" value={input.comparison ?? 'fixed'} disabled={busy || loading}
         onChange={event => {
           setInput({ ...input, comparison: event.target.value === 'pressure-v1' ? 'pressure-v1' : 'fixed' });
           setStatus('');
@@ -262,8 +265,8 @@ export default function CorridorPilotPanel() {
         })}
       </div>
 
-      <div className="replay-actions">
-        <label>检查路口<select aria-label="走廊路口" value={node} onChange={event => setNode(+event.target.value)}>
+      <div className="replay-actions corridor-inspect-row">
+        <label className="inline-select-label">检查路口<select aria-label="走廊路口" value={node} onChange={event => setNode(+event.target.value)}>
           {[11, 12, 13].map(id => <option key={id} value={id}>{id} {result.config.network.nodes.find(point => point.id === id)?.name}</option>)}
         </select></label>
         {selectedJunction && <p className="hint">{frame.signals[node].reason} · 下游受阻 {selectedJunction.blockedA + selectedJunction.blockedB} 辆</p>}

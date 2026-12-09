@@ -14,7 +14,7 @@ import {activeDefaultRoute, activeHeroRoad, activeIncidentLabel, edges, getNetwo
 import type {MapId} from './maps/types';
 import {followingLabels} from './following';
 import {liveRoutingLabels} from './routingLabels';
-import {useCity} from './store';
+import {useCity, type UiTheme} from './store';
 import {names, nodes, routeDistance, type AdmissionAttempt, type AdmissionReason, type Movement, type Routing, type Scenario} from './simulation';
 
 const City = lazy(() => import('./City'));
@@ -37,6 +37,7 @@ class SceneBoundary extends Component<{children: ReactNode; fallback: ReactNode;
 
 function Header({onReset}: {onReset: () => void}) {
   const mapId = useCity(s => s.mapId);
+  const uiTheme = useCity(s => s.uiTheme);
   const running = useCity(s => s.running);
   const rate = useCity(s => s.rate);
   const elapsed = useCity(s => Math.floor(s.sim.time));
@@ -52,6 +53,25 @@ function Header({onReset}: {onReset: () => void}) {
           onClick={() => useCity.getState().setMap(id)}
         >
           {id === 'zhujiang' ? '🌆 广州珠江新城 CBD' : '🏝 经典滨海岛城'}
+        </button>
+      ))}
+    </div>
+    <div className="theme-switcher" role="group" aria-label="界面主题">
+      {(
+        [
+          ['light', '☀️ 浅色'],
+          ['dark', '🌙 深色'],
+          ['auto', '🌓 随昼夜'],
+        ] as Array<[UiTheme, string]>
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          className={uiTheme === id ? 'active' : ''}
+          aria-pressed={uiTheme === id}
+          onClick={() => useCity.getState().setUiTheme(id)}
+        >
+          {label}
         </button>
       ))}
     </div>
@@ -379,6 +399,7 @@ export default function App() {
 
  const dayElapsed = useCity(s => s.dayElapsed);
  const daylightMode = useCity(s => s.daylightMode);
+ const uiTheme = useCity(s => s.uiTheme);
  const day = dayState(dayElapsed, daylightMode);
  const atm = dayAtmosphere(day.hour);
  const atmosphere: 'day' | 'dusk' | 'night' =
@@ -387,10 +408,12 @@ export default function App() {
      : daylightMode === 'day' || atm.golden < 0.28
        ? 'day'
        : 'dusk';
+ const resolvedTheme: 'day' | 'dusk' | 'night' =
+   uiTheme === 'light' ? 'day' : uiTheme === 'dark' ? 'night' : atmosphere;
 
  useEffect(() => {
-   document.body.dataset.atmosphere = atmosphere;
- }, [atmosphere]);
+   document.body.dataset.atmosphere = resolvedTheme;
+ }, [resolvedTheme]);
 
  function reset(scenario: Scenario) {
    useCity.getState().reset(scenario);
@@ -413,7 +436,7 @@ export default function App() {
    setRouteTime(time);
  }
 
- return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion} data-atmosphere={atmosphere}>
+ return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion} data-atmosphere={resolvedTheme}>
   <Header onReset={()=>reset(sim.scenario)}/>
   <div className="clean-workspace">
    <div className="city-column">

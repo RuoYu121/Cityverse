@@ -9,7 +9,7 @@ import { useCity } from './store';
 type Pair = ReturnType<typeof runForecastPair>;
 const model = bundle.model as CorridorForecastModel;
 const { summary } = bundle;
-const referenceColor = '#80d9f2', interventionColor = '#a0e3b1', warningColor = '#f6bc6d';
+const referenceColor = 'var(--forecast-ref)', interventionColor = 'var(--forecast-int)', warningColor = 'var(--forecast-warn)';
 const number = (value: number) => value.toFixed(1);
 const percent = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)}%`;
 
@@ -157,7 +157,7 @@ export default function CorridorForecastPanel() {
   return <details
     id="corridor-forecast"
     ref={detailsRef}
-    className="research-group corridor-forecast"
+    className="research-group corridor-forecast lab-card"
     onToggle={e => {
       if (e.currentTarget.open && !pair && !busy && !autoRanRef.current) {
         autoRanRef.current = true;
@@ -165,13 +165,13 @@ export default function CorridorForecastPanel() {
       }
     }}
   >
-    <summary>20 秒回堵预警</summary>
+    <summary><span><span className="eyebrow">SPILLBACK FORECAST</span><strong>20 秒回堵预警（矢量预测与干预对照）</strong></span><b>展开 ↗</b></summary>
     <p className="hint">东向出口 13–14（标准三路口基准路网 {bundle.model ? 'organic-corridor-v1' : ''}，独立于当前三维场景）。拖动时间轴，先看模型判断，再揭晓仿真里的未来 20 秒。</p>
-    <div className="replay-transport">
-      <label>测试集案例<select value={caseType} disabled={busy} onChange={event => {
+    <div className="replay-transport corridor-toolbar">
+      <label className="inline-select-label">测试集案例<select value={caseType} disabled={busy} onChange={event => {
         setCaseType(event.target.value); setPair(null); setStatus(''); setError('');
       }}><option value="intervention">处置预演</option>{summary.failure && <option value="failure">漏报案例</option>}</select></label>
-      <button type="button" disabled={busy} onClick={run}>运行预测案例</button>
+      <button type="button" className="primary" disabled={busy} onClick={run}>运行预测案例</button>
       {busy && <button type="button" onClick={() => { stop(); setStatus('已取消计算'); }}>取消计算</button>}
     </div>
     {status && <p role="status">{status}</p>}

@@ -14,13 +14,41 @@ export function insetPolygon(p:Point[],distance:number){
 /** Round convex polygon corners inward using quadratic Bézier fillets (preserves clearance). */
 export function chamferPolygon(points:Point[],radius:number,segments=3):Point[]{
  if(points.length<3||radius<=0.05)return points;
+ const dedup:Point[]=[];
+ for(const p of points){
+  const prev=dedup[dedup.length-1];
+  if(!prev||Math.hypot(p.x-prev.x,p.z-prev.z)>=0.15)dedup.push(p);
+ }
+ while(dedup.length>2&&Math.hypot(dedup[0].x-dedup[dedup.length-1].x,dedup[0].z-dedup[dedup.length-1].z)<0.15){
+  dedup.pop();
+ }
+ if(dedup.length<3)return dedup;
+ let clean=dedup;
+ for(let pass=0;pass<2&&clean.length>=3;pass++){
+  const nextClean:Point[]=[];
+  const m=clean.length;
+  for(let i=0;i<m;i++){
+   const prev=clean[(i-1+m)%m],curr=clean[i],next=clean[(i+1)%m];
+   const ux=prev.x-curr.x,uz=prev.z-curr.z,lu=Math.hypot(ux,uz);
+   const vx=next.x-curr.x,vz=next.z-curr.z,lv=Math.hypot(vx,vz);
+   if(lu<0.15||lv<0.15)continue;
+   const crossVal=(ux*vz-uz*vx)/(lu*lv);
+   const dotVal=(ux*vx+uz*vz)/(lu*lv);
+   if(Math.abs(crossVal)<0.04&&dotVal<0)continue;
+   nextClean.push(curr);
+  }
+  if(nextClean.length<3)break;
+  clean=nextClean;
+ }
  const out:Point[]=[];
- const n=points.length;
+ const n=clean.length;
  for(let i=0;i<n;i++){
-  const prev=points[(i-1+n)%n],curr=points[i],next=points[(i+1)%n];
+  const prev=clean[(i-1+n)%n],curr=clean[i],next=clean[(i+1)%n];
   const ux=prev.x-curr.x,uz=prev.z-curr.z,lu=Math.hypot(ux,uz);
   const vx=next.x-curr.x,vz=next.z-curr.z,lv=Math.hypot(vx,vz);
   if(lu<0.2||lv<0.2){out.push(curr);continue;}
+  const dot=(ux*vx+uz*vz)/(lu*lv);
+  if(dot<-0.96){out.push(curr);continue;}
   const d=Math.min(radius,lu*0.34,lv*0.34);
   const p1={x:curr.x+(ux/lu)*d,z:curr.z+(uz/lu)*d};
   const p2={x:curr.x+(vx/lv)*d,z:curr.z+(vz/lv)*d};
@@ -29,7 +57,15 @@ export function chamferPolygon(points:Point[],radius:number,segments=3):Point[]{
    out.push({x:mt*mt*p1.x+2*mt*t*curr.x+t*t*p2.x,z:mt*mt*p1.z+2*mt*t*curr.z+t*t*p2.z});
   }
  }
- return out;
+ const filtered:Point[]=[];
+ for(const pt of out){
+  const prev=filtered[filtered.length-1];
+  if(!prev||Math.hypot(pt.x-prev.x,pt.z-prev.z)>=0.08)filtered.push(pt);
+ }
+ while(filtered.length>2&&Math.hypot(filtered[0].x-filtered[filtered.length-1].x,filtered[0].z-filtered[filtered.length-1].z)<0.08){
+  filtered.pop();
+ }
+ return filtered.length>=3?filtered:clean;
 }
 export type FittedSite={x:number;z:number;angle:number;width:number;depth:number;corners:Point[]};
 export function fittedSite(p:Point[]):FittedSite|null{

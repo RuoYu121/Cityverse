@@ -217,6 +217,16 @@
 - **昼夜联动工作台新布局与双向交互（`store.ts` / `App.tsx` / `DemoScenes.tsx` / `EventPanel.tsx` / `VehicleInspection.tsx` / `TrafficTrend.tsx` / `style.css`）**：实现随场景昼夜自动过渡的浅雾瓷日景、暮色、深夜三套统一玻璃配色；融合顶栏切换、拆分为清爽无遮挡的 `.city-hud-top-left` + 居中单行 `.city-hud-bottom-dock`；所有外围按钮（KPI 卡、路径规划、路口选单、队首车辆、交通事件及时间线）均可飞镜并触发三维 `MapFocusBeacon` 光环，三维点选同步脉冲反馈右侧检查卡。
 - **远端构建、回归与多轮实景复检（`10.40.12.22`）**：`npm run build` 在 `4.12s` 内通过；`npm test` 全部 **16 个测试文件 / 139 项测试全绿**；浏览器逐一验证日景新工作台、`⛔ 封路处置` 阴影稳定、暮色/夜景主题自动同步、`俯视路网` 圆角街区、点选车体 `#231` / `#57` 鲜明半透明实线轨迹、点空白收起以及 `🔬 走廊试点` / `📈 回堵预测` 纯矢量无 `<canvas>` 图表与 HUD 单行排版，全程 **0 报错 / 0 失败请求**。
 
+### Milestone 7：珠江旋转黑框根治、浅深模式显式切换、全站现代控件与实验室卡片统一（Phase 10 完成）
+- **珠江新城视角旋转黑框闪烁根因与根治（`geometry.ts` / `zhujiangModels.ts` / `City.tsx` / `cityModels.test.ts`）**：通过 Three.js 几何体审计定位 `zhujiang` `citySurfaces[50]` 共线顶点经 `chamferPolygon()` + 铺装倒角 `ExtrudeGeometry` 产生了 **12 个零长法线 `(0,0,0)`**，导致 PBR 着色器在 `HalfFloatType` 下输出 `NaN` 并经 `UnrealBloomPass` Mip 链扩散成旋转时的黑色闪烁方块。在 `chamferPolygon()` 清洗共线/近距顶点、微调内衬层厚并在 `SurfaceBatch` 统一校验与重归一化全部顶点法线，同时新增 [cityModels.test.ts](file:///Users/zcy666/develops/finger_seg_dist/Cityverse/src/cityModels.test.ts) 对双地图共 188 块 `citySurfaces` 做零 `NaN`/零法线回归护栏。
+- **显式浅色 / 深色 / 随昼夜主题切换（`store.ts` / `App.tsx` / `TrafficTrend.tsx`）**：新增 `uiTheme: 'light' | 'dark' | 'auto'` 状态与持久化，顶栏新增「☀️ 浅色 / 🌙 深色 / 🌓 随昼夜」胶囊切换器，`TrafficTrend` ECharts 与全页 CSS 变量即时联动。
+- **全页浅色一致性、现代 `<select>` 控件、Hover 修复与实验卡片统一（`style.css` / `CorridorPilotPanel.tsx` / `CorridorForecastPanel.tsx`）**：
+  - 彻底清除 2D 路网、全城轨迹、3D 悬浮微卡片/封路标牌/投放栏/全屏胶囊及实验室图表/表格在浅色模式下的暗色残留块；
+  - 统一 `.clean-app select`（`display: block`、`appearance: none`、`::picker-icon { display: none }` 与主题自适应 SVG 箭头），消除单行折行与双重原生三角；
+  - 修复 `.clean-app button:hover` 覆盖 `.primary:hover` 导致 `计算推荐路线` 白字配白底的 Bug，赋予柔和清晰的高对比深色调悬停态；
+  - `CorridorPilotPanel` 与 `CorridorForecastPanel` 统一采用 `.lab-card` 毛玻璃卡片边框，文件选择框重构为胶囊触发器 `.file-upload-pill`。
+- **远端构建、全量测试与浏览器实景验收（`10.40.12.22`）**：`npm run build` 在 `4.67s` 内通过，`npm test` **17 个测试文件 / 140 项测试全部通过**；实机 Chrome 覆盖珠江新城 4 向拖拽旋转（0 黑框闪烁）、`计算推荐路线` Hover 高对比度、`2D 路网` / `全城轨迹` / `🔬 走廊试点` / `📈 回堵预测` 全浅色一致性及深浅主题秒切换，全程 **0 报错 / 0 失败请求**。
+
 ---
 
 ## 三、给后续 AI 的交接指南与协作规范

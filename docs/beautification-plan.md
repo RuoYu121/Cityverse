@@ -262,3 +262,13 @@
 - [x] **昼夜随动工作台配色重构 & 全链路外围-三维双向联动 (`src/store.ts` / `src/App.tsx` / `src/DemoScenes.tsx` / `src/EventPanel.tsx` / `src/VehicleInspection.tsx` / `src/TrafficTrend.tsx` / `src/style.css`)**：随城市时刻无缝切换浅雾瓷日景/暮色琥珀/深夜海岸玻璃三套和谐主题；整合顶部精简导航与地图切换器，拆分为不遮挡天际线的左上角轻量时钟胶囊（`.city-hud-top-left`）与底部居中单行操作坞（`.city-hud-bottom-dock`）；外围所有演示按钮、KPI 指标卡、路径规划、路口定位、车辆队列与事件时间线均双向联动三维运镜与地面同心定位光环（`MapFocusBeacon` / `.is-synced-flash`）
 - [x] **单测、远端构建与浏览器实景验收**：新增 `chamferPolygon` 与 `focusNodeIn3D`/`focusRoadIn3D` 单测（`npm test` 全部 16 文件 **139 项全绿**，`npm run build` 4.12s 通过），浏览器覆盖日景/暮色/夜景/封路/倒角俯视/直点车辆轨迹/`🔬 走廊试点` 与 `📈 回堵预测` SVG，0 报错通过
 - [x] **Git 阶段保存**：提交 Phase 9 快照并安全同步 `.git` 至 `10.40.12.22`
+
+### Phase 10：消除视角旋转黑框闪烁、深浅模式显式切换、下拉框/Hover 质感重构与实验室卡片统一（已完成）
+- [x] **消除珠江新城视角旋转黑框闪烁 (`src/geometry.ts` / `src/maps/zhujiangModels.ts` / `src/City.tsx` / `src/cityModels.test.ts`)**：在 `chamferPolygon()` 前后置阶段剔除共线与极近重复顶点；收缩地块内衬 `depth` 至 `0.10m` 消除底部重合；在 `SurfaceBatch` 挤出铺装几何体上清洗并单位化零法线（彻底阻断 PBR shader 产生 `NaN` 经 `HalfFloatType + UnrealBloomPass` 扩散成黑框），新增 [cityModels.test.ts](file:///Users/zcy666/develops/finger_seg_dist/Cityverse/src/cityModels.test.ts) 验证双图所有地坪法线与坐标 100% 合法非零
+- [x] **显式浅色 / 深色 / 随昼夜主题切换器 (`src/store.ts` / `src/App.tsx` / `src/TrafficTrend.tsx` / `src/style.css`)**：新增持久化 `uiTheme`（`'light' | 'dark' | 'auto'`，默认 `'light'`）与顶栏 `.theme-switcher` 胶囊切换器（`☀️ 浅色 / 🌙 深色 / 🌓 随昼夜`），并同步更新 `ECharts` 实时运行趋势图与全局 CSS 变量
+- [x] **全页消除浅色模式残留暗色区块 (`src/style.css`)**：全面使用主题变量替换 `2D 路网`、`全城轨迹`、3D 悬浮卡片/封路标牌/投放横幅/全屏胶囊、`事件面板`/`播报`/`检查器` 及 `算法实验/回放/数据表格` 中的硬编码深色底色与文字
+- [x] **全站下拉菜单现代化与双重箭头修复 (`src/style.css`)**：统一 `.clean-app select`（`display: block`、`appearance: none`、`::picker-icon { display: none }`、主题感知 `--select-chevron` 自定义箭头、单行高度与聚焦光环），彻底告别 2010 年代原生样式
+- [x] **统一走廊试点与 20 秒预测玻璃卡片质感 (`src/CorridorPilotPanel.tsx` / `src/CorridorForecastPanel.tsx` / `src/style.css`)**：将 `.corridor-pilot` 与 `.corridor-forecast` 纳入 `.lab-card` 玻璃卡片体系，采用 `.file-upload-pill` + `.sr-only-file` 替代原生丑陋 `<input type="file">`，图例曲线变量同步适配浅色/深色对比度
+- [x] **修复 `计算推荐路线` Hover 白字白底不可见问题 (`src/style.css`)**：提升 `.clean-app button.primary` / `:hover` / `:active` 特异性以覆盖通用按钮 hover，提供深浅主题皆高对比清晰可读的渐变悬停反馈
+- [x] **远端构建、全量测试与浏览器实景验收**：`npm run build`（4.67s）与 `17/17` 测试文件（`140/140` 用例）全绿，Chrome 实景旋转珠江新城、Hover 主按钮、遍历 2D/全城轨迹/走廊试点/20s 预测与深浅主题切换全程 **0 报错 / 0 失败请求**
+- [x] **Git 阶段保存**：提交 Phase 10 快照并安全同步 `.git` 至 `10.40.12.22`

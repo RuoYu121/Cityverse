@@ -6,6 +6,18 @@ import {clearRoutePolylineCache} from './routeGeometry';
 import {advanceDayClock, DAY_CYCLE_SECONDS, INITIAL_HOUR, type DaylightMode} from './dayCycle';
 import type {ReplayFrame, ReplaySide} from './pairedSceneReplay';
 
+export type UiTheme = 'light' | 'dark' | 'auto';
+
+function loadUiTheme(): UiTheme {
+  try {
+    const v = typeof window !== 'undefined' ? window.localStorage?.getItem('cityverse-ui-theme') : null;
+    if (v === 'light' || v === 'dark' || v === 'auto') return v;
+  } catch {
+    // ignore storage access issues
+  }
+  return 'light';
+}
+
 export type ActiveDemoInfo = {
   id: string;
   title: string;
@@ -57,6 +69,7 @@ type State = {
   following: boolean;
   dayElapsed: number;
   daylightMode: DaylightMode;
+  uiTheme: UiTheme;
   labOpen: boolean;
   labTarget: string | null;
   labTargetNonce: number;
@@ -78,6 +91,7 @@ type State = {
   selectVehicle: (id: number | null) => void;
   setFollowing: (following: boolean) => void;
   setDaylightMode: (mode: DaylightMode) => void;
+  setUiTheme: (theme: UiTheme) => void;
   setCityHour: (hour: number) => void;
   setTimelapse: (timelapse: boolean) => void;
   setTheaterMode: (theaterMode: boolean) => void;
@@ -129,7 +143,7 @@ export const useCity = create<State>((set, get) => ({
   mapId: 'organic',
   sim: new Simulation(), running: true, rate: 1, revision: 0,
   selected: 12, selectedRoad: '12-13', route: [], inspection: null, following: false, replay: null,
-  dayElapsed: 0, daylightMode: 'auto', labOpen: false, labTarget: null, labTargetNonce: 0,
+  dayElapsed: 0, daylightMode: 'auto', uiTheme: loadUiTheme(), labOpen: false, labTarget: null, labTargetNonce: 0,
   theaterMode: false, hudHidden: false, autoOrbit: false,
   timelapse: false, spawnMode: false, spawnStart: null, heatmap3D: false,
   recordingFrame169: false, junctionCardOpen: false, activeDemo: null, cameraTargetRequest: null,
@@ -169,6 +183,14 @@ export const useCity = create<State>((set, get) => ({
   },
   advanceDay: seconds => set(s => ({dayElapsed: s.running ? advanceDayClock(s.dayElapsed, seconds * (s.timelapse ? 20 : 1)) : s.dayElapsed})),
   setDaylightMode: daylightMode => set({daylightMode, timelapse: false}),
+  setUiTheme: uiTheme => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage?.setItem('cityverse-ui-theme', uiTheme);
+    } catch {
+      // ignore storage access issues
+    }
+    set({uiTheme});
+  },
   setCityHour: hour => {
     const wrapped = (((hour - INITIAL_HOUR) % 24) + 24) % 24;
     set({dayElapsed: (wrapped / 24) * DAY_CYCLE_SECONDS, daylightMode: 'auto'});

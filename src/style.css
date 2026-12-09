@@ -1450,6 +1450,26 @@ body[data-atmosphere="day"],
   --forecast-horizon-bg: rgba(14, 165, 233, 0.08);
   --forecast-grid-line: rgba(20, 56, 82, 0.15);
   --forecast-now-line: rgba(13, 138, 134, 0.65);
+  --forecast-ref: #0284c7;
+  --forecast-int: #059669;
+  --forecast-warn: #d97706;
+  --surface-option: #f6fafd;
+  --surface-map-bg: #dbe6ef;
+  --surface-map-svg: radial-gradient(circle at 50% 48%, #f6fafd 0%, #e7f0f6 100%);
+  --map-road-bed: #d2e1eb;
+  --map-road-idle: #7693a6;
+  --map-node-fill: #ffffff;
+  --map-node-stroke: #496e84;
+  --map-park-fill: rgba(46, 160, 102, 0.22);
+  --map-park-stroke: rgba(28, 130, 82, 0.42);
+  --map-water-fill: rgba(14, 165, 233, 0.22);
+  --map-water-stroke: rgba(2, 132, 199, 0.44);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23395568' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --primary-bg: linear-gradient(135deg, #0d8a86 0%, #0284c7 100%);
+  --primary-bg-hover: linear-gradient(135deg, #0a7370 0%, #0369a1 100%);
+  --primary-ink: #ffffff;
+  --primary-shadow: 0 6px 18px rgba(13, 138, 134, 0.24);
+  --primary-shadow-hover: 0 9px 22px rgba(2, 132, 199, 0.30);
 }
 
 body[data-atmosphere="dusk"],
@@ -1483,6 +1503,26 @@ body[data-atmosphere="dusk"],
   --forecast-horizon-bg: rgba(245, 158, 11, 0.09);
   --forecast-grid-line: rgba(255, 255, 255, 0.16);
   --forecast-now-line: rgba(251, 191, 36, 0.72);
+  --forecast-ref: #67d4f2;
+  --forecast-int: #4ade80;
+  --forecast-warn: #fbbf24;
+  --surface-option: #141c2c;
+  --surface-map-bg: #0c1320;
+  --surface-map-svg: radial-gradient(circle at 50% 48%, #1a2438 0%, #101726 100%);
+  --map-road-bed: #27344d;
+  --map-road-idle: #69809c;
+  --map-node-fill: #202d42;
+  --map-node-stroke: #899db5;
+  --map-park-fill: rgba(54, 128, 92, 0.28);
+  --map-park-stroke: rgba(102, 186, 138, 0.42);
+  --map-water-fill: rgba(42, 148, 178, 0.34);
+  --map-water-stroke: rgba(88, 198, 224, 0.46);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23d4c8ba' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --primary-bg: linear-gradient(135deg, #d97706 0%, #0d9488 100%);
+  --primary-bg-hover: linear-gradient(135deg, #b45309 0%, #0f766e 100%);
+  --primary-ink: #ffffff;
+  --primary-shadow: 0 6px 20px rgba(217, 119, 6, 0.26);
+  --primary-shadow-hover: 0 9px 24px rgba(217, 119, 6, 0.36);
 }
 
 body[data-atmosphere="night"],
@@ -1516,6 +1556,26 @@ body[data-atmosphere="night"],
   --forecast-horizon-bg: rgba(56, 217, 192, 0.08);
   --forecast-grid-line: rgba(148, 226, 213, 0.18);
   --forecast-now-line: rgba(56, 217, 192, 0.72);
+  --forecast-ref: #67d4f2;
+  --forecast-int: #4ade80;
+  --forecast-warn: #fbbf24;
+  --surface-option: #0d1927;
+  --surface-map-bg: #071019;
+  --surface-map-svg: radial-gradient(circle at 50% 48%, #102438 0%, #07111d 100%);
+  --map-road-bed: #1b2f43;
+  --map-road-idle: #5a7b91;
+  --map-node-fill: #1a3044;
+  --map-node-stroke: #6f94ab;
+  --map-park-fill: rgba(54, 128, 92, 0.28);
+  --map-park-stroke: rgba(102, 186, 138, 0.42);
+  --map-water-fill: rgba(42, 148, 178, 0.34);
+  --map-water-stroke: rgba(88, 198, 224, 0.46);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23b7d2e0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --primary-bg: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
+  --primary-bg-hover: linear-gradient(135deg, #0f766e 0%, #0369a1 100%);
+  --primary-ink: #ffffff;
+  --primary-shadow: 0 6px 20px rgba(13, 148, 136, 0.28);
+  --primary-shadow-hover: 0 9px 24px rgba(2, 132, 199, 0.36);
 }
 
 body {
@@ -1564,9 +1624,24 @@ body {
   box-shadow: var(--shadow-elevated);
 }
 .clean-app .map-switcher button {
+  padding: 5px 10px;
+  font-size: 11.5px;
   color: var(--ink-secondary);
   background: transparent;
   border: 0;
+}
+.clean-app .controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.clean-app .controls button {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  font-size: 11.5px;
+  border-radius: 9px;
 }
 .clean-app .map-switcher button.active {
   background: var(--surface-card-strong);
@@ -1576,31 +1651,148 @@ body {
 }
 
 .clean-app button,
-.clean-app select,
 .clean-app input[type="number"],
-.clean-app input[type="text"] {
-  background: var(--surface-input);
+.clean-app input[type="text"],
+.clean-app input[type="search"] {
+  background-color: var(--surface-input);
   border: 1px solid var(--border-hairline);
   color: var(--ink-primary);
 }
-.clean-app button:hover,
-.clean-app select:hover {
+.clean-app button:hover {
   border-color: var(--border-strong);
-  background: var(--surface-hud-hover);
+  background-color: var(--surface-hud-hover);
 }
-.clean-app .controls .run-button {
-  background: var(--accent-soft);
-  border-color: var(--border-strong);
+.clean-app button.primary,
+.clean-app .primary {
+  background: var(--primary-bg);
+  border: 0;
+  color: var(--primary-ink);
+  font-weight: 600;
+  box-shadow: var(--primary-shadow);
+}
+.clean-app button.primary:hover,
+.clean-app .primary:hover {
+  background: var(--primary-bg-hover);
+  color: var(--primary-ink);
+  box-shadow: var(--primary-shadow-hover);
+  transform: translateY(-1px);
+}
+.clean-app button.primary:active,
+.clean-app .primary:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Header map & theme switchers */
+.clean-app .clean-header {
+  height: auto;
+  min-height: 62px;
+  padding: 8px 0;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.clean-app .header-right {
+  margin-left: auto;
+  gap: 12px;
+}
+.clean-app .theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-elevated);
+}
+.clean-app .theme-switcher button {
+  padding: 5px 9px;
+  font-size: 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-secondary);
+}
+.clean-app .theme-switcher button:hover {
+  color: var(--ink-primary);
+  background-color: var(--surface-hud-hover);
+}
+.clean-app .theme-switcher button.active {
+  background: var(--surface-card-strong);
   color: var(--accent-primary);
+  box-shadow: 0 2px 6px rgba(10, 30, 50, 0.08), inset 0 0 0 1px var(--border-strong);
   font-weight: 600;
 }
-.clean-app .primary {
-  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
-  border: 0;
-  color: #ffffff;
+
+/* Modern Custom Selects App-Wide */
+.clean-app select {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-color: var(--surface-input);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  color: var(--ink-primary);
+  height: 36px;
+  line-height: 34px;
+  padding: 0 32px 0 11px;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(15, 42, 66, 0.04);
 }
-.clean-app .primary:hover {
-  color: #ffffff;
+.clean-app select::picker-icon {
+  display: none;
+}
+.clean-app select:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hud-hover);
+}
+.clean-app select:focus-visible {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.clean-app select option {
+  background: var(--surface-option);
+  color: var(--ink-primary);
+}
+.clean-app .controls select {
+  height: 32px;
+  line-height: 30px;
+  padding: 0 28px 0 10px;
+  font-size: 11.5px;
+  background-position: right 8px center;
+}
+.clean-app .route-fields select,
+.clean-app .junction-select-row select,
+.clean-app .event-panel select,
+.clean-app .traffic-map-controls select,
+.clean-app .replay-policy select,
+.clean-app .experiment select,
+.clean-app .corridor-pilot select,
+.clean-app .corridor-forecast select {
+  height: 35px;
+  line-height: 33px;
+  padding: 0 30px 0 10px;
+  font-size: 11.5px;
+}
+.clean-app .city-hud-top-left select {
+  width: auto;
+  height: 26px;
+  line-height: 24px;
+  padding: 0 24px 0 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  background-color: var(--surface-card);
+  background-position: right 8px center;
+  background-size: 12px 12px;
 }
 
 .clean-app .city-title h3 {
@@ -1675,6 +1867,7 @@ body {
 
 .clean-app .scene {
   height: clamp(560px, 68vh, 760px);
+  background: var(--surface-map-bg);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-elevated);
 }
@@ -1723,10 +1916,9 @@ body {
   flex-shrink: 0;
   white-space: nowrap;
 }
-.city-hud-top-left select,
 .city-hud-top-left button,
 .city-hud-bottom-dock button {
-  background: var(--surface-card);
+  background-color: var(--surface-card);
   border: 1px solid var(--border-hairline);
   color: var(--ink-primary);
   padding: 4px 7.5px;
@@ -2013,5 +2205,489 @@ body {
   }
   .clean-app .scene-bottom {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Phase 10: Complete Light / Dark Theme Cohesion & Unified Lab Cards
+   ========================================================================== */
+.clean-app .controls .run-button {
+  background-color: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+/* Eliminate stray dark backdrops in 2D Map View */
+.clean-app .traffic-map {
+  background: var(--surface-card);
+  color: var(--ink-primary);
+}
+.clean-app .traffic-map-controls label {
+  color: var(--ink-secondary);
+}
+.clean-app .traffic-map-controls input {
+  background-color: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  height: 35px;
+  padding: 0 11px;
+  color: var(--ink-primary);
+}
+.clean-app .traffic-map-controls input::placeholder {
+  color: var(--ink-muted);
+}
+.clean-app .traffic-map-svg {
+  background: var(--surface-map-svg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+}
+.clean-app .map-road-bed {
+  stroke: var(--map-road-bed);
+}
+.clean-app .map-road {
+  stroke: var(--map-road-idle);
+}
+.clean-app .map-junction {
+  fill: var(--map-node-fill);
+  stroke: var(--map-node-stroke);
+}
+.clean-app .map-underlay-park {
+  fill: var(--map-park-fill);
+  stroke: var(--map-park-stroke);
+}
+.clean-app .map-underlay-water {
+  fill: var(--map-water-fill);
+  stroke: var(--map-water-stroke);
+}
+.clean-app .traffic-map-key {
+  color: var(--ink-secondary);
+}
+.clean-app .map-road-status {
+  border-top: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+.clean-app .scene-map-fallback > .fallback {
+  background: var(--surface-subtle);
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+/* Eliminate stray dark backdrops in All-Trajectories Overview */
+.clean-app .all-traj-view {
+  background: var(--surface-card);
+  color: var(--ink-primary);
+}
+.clean-app .all-traj-svg {
+  background: var(--surface-map-svg);
+  border: 1px solid var(--border-hairline);
+}
+.clean-app .traj-road-bed {
+  stroke: var(--map-road-bed);
+}
+.clean-app .traj-node {
+  fill: var(--map-node-fill);
+  stroke: var(--map-node-stroke);
+}
+.clean-app[data-atmosphere="day"] .traj-line {
+  mix-blend-mode: normal;
+  opacity: 0.62;
+}
+.clean-app .traj-insights > div,
+.clean-app .traj-corridors,
+.clean-app .traj-list-wrap {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+}
+.clean-app .traj-insights span,
+.clean-app .all-traj-legend,
+.clean-app .all-traj-legend small,
+.clean-app .traj-car-list small,
+.clean-app .traj-empty {
+  color: var(--ink-muted);
+}
+.clean-app .traj-insights strong,
+.clean-app .traj-corridors h4,
+.clean-app .traj-list-wrap h4,
+.clean-app .traj-car-row-top {
+  color: var(--ink-primary);
+}
+.clean-app .traj-corridors li {
+  border-top: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+.clean-app .traj-corridors li b {
+  color: var(--accent-primary);
+}
+.clean-app .all-traj-pills button {
+  background-color: var(--surface-subtle);
+  border-color: var(--border-hairline);
+  color: var(--ink-secondary);
+}
+.clean-app .all-traj-pills button.active {
+  background-color: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+.clean-app .traj-car-list li:hover,
+.clean-app .traj-car-list li.active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+}
+
+/* 3D Floating Cards, Event Badges, Spawn Banner & Theater Pills */
+.clean-app .hud-card-3d,
+.clean-app .spawn-banner,
+.clean-app .theater-pill,
+.clean-app .theater-actions,
+.clean-app .hud-restore-chip {
+  background: var(--surface-hud);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-elevated);
+  color: var(--ink-primary);
+}
+.clean-app .hud-card-head strong,
+.clean-app .theater-pill strong {
+  color: var(--ink-primary);
+}
+.clean-app .hud-card-meta,
+.clean-app .hud-card-compact span {
+  color: var(--ink-secondary);
+}
+.clean-app .hud-card-actions button,
+.clean-app .hud-mini-close {
+  background-color: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+.clean-app[data-atmosphere="day"] .badge-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.clean-app[data-atmosphere="day"] .badge-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.38);
+}
+.clean-app[data-atmosphere="day"] .badge-danger {
+  background: rgba(225, 29, 72, 0.12);
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.34);
+}
+.clean-app[data-atmosphere="day"] .hud-event-badge.is-closure {
+  border-color: rgba(225, 29, 72, 0.42);
+  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.16);
+}
+.clean-app[data-atmosphere="day"] .hud-event-badge.is-closure strong {
+  color: #be123c;
+}
+.clean-app[data-atmosphere="day"] .hud-event-badge.is-warn {
+  border-color: rgba(217, 119, 6, 0.42);
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.16);
+}
+.clean-app[data-atmosphere="day"] .hud-event-badge.is-warn strong {
+  color: #b45309;
+}
+
+/* Sidebar Inputs, Inspectors, Events & Narrator */
+.clean-app .event-inputs input,
+.clean-app .lab-params input,
+.clean-app .replay-inputs label > input[type="number"] {
+  background-color: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: 9px;
+  color: var(--ink-primary);
+  padding: 8px 10px;
+}
+.clean-app .event-compare {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  color: var(--ink-primary);
+}
+.clean-app .event-compare small,
+.clean-app .event-row small,
+.clean-app .inspection-values dt,
+.clean-app .admission-attempts small,
+.clean-app .narrator-toggle {
+  color: var(--ink-muted);
+}
+.clean-app .event-timeline,
+.clean-app .vehicle-inspector,
+.clean-app .reroute-details,
+.clean-app .settings,
+.clean-app .junction-block {
+  border-top-color: var(--border-hairline);
+}
+.clean-app .event-row,
+.clean-app .admission-attempts li {
+  border-bottom-color: var(--border-hairline);
+  border-top-color: var(--border-hairline);
+}
+.clean-app .event-timeline h4,
+.clean-app .admission-heading,
+.clean-app .inspection-values dd,
+.clean-app .narrator-line,
+.clean-app .admission-attempts span {
+  color: var(--ink-primary);
+}
+.clean-app .event-bidir-check,
+.clean-app .inspection-title span {
+  color: var(--ink-secondary);
+}
+.clean-app .event-error {
+  color: #e11d48;
+}
+.clean-app[data-atmosphere="night"] .event-error,
+.clean-app[data-atmosphere="dusk"] .event-error {
+  color: #fda4af;
+}
+.clean-app .narrator-entry {
+  border-top: 1px dashed var(--border-hairline);
+}
+.clean-app .narrator-line {
+  border-left: 2px solid var(--accent-primary);
+}
+.clean-app .event-button {
+  background-color: var(--surface-subtle);
+  border-color: var(--border-hairline);
+  color: var(--ink-primary);
+}
+.clean-app .reroute-note,
+.clean-app .empty {
+  background: var(--surface-subtle);
+  border-color: var(--border-hairline);
+  color: var(--ink-muted);
+  border-radius: 10px;
+}
+
+/* Unified Frosted Glass Cards for Research Lab, Replay, Corridor Pilot & Forecast */
+.clean-app .lab-disclosure > section,
+.clean-app .lab-disclosure > details.lab-card {
+  margin-top: 16px;
+  padding: 18px 22px;
+  border-radius: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-elevated);
+  color: var(--ink-primary);
+}
+.clean-app .lab-card > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.clean-app .lab-card > summary::-webkit-details-marker {
+  display: none;
+}
+.clean-app .lab-card > summary > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.clean-app .lab-card > summary strong {
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+.clean-app .lab-card > summary b {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-primary);
+}
+.clean-app .lab-card[open] > summary b {
+  font-size: 0;
+}
+.clean-app .lab-card[open] > summary b::after {
+  content: '收起 ↑';
+  font-size: 11px;
+}
+.clean-app .corridor-toolbar,
+.clean-app .corridor-inspect-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+.clean-app .corridor-toolbar button,
+.clean-app .file-upload-pill {
+  height: 35px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.clean-app .file-upload-pill {
+  position: relative;
+  margin: 0;
+  background-color: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.clean-app .file-upload-pill:hover {
+  border-color: var(--border-strong);
+  background-color: var(--surface-hud-hover);
+}
+.clean-app .file-upload-pill:focus-within {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.clean-app .sr-only-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.clean-app .inline-select-label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.clean-app .inline-select-label select {
+  width: auto;
+  min-width: 138px;
+  margin: 0;
+}
+.clean-app .corridor-forecast {
+  border-top: 1px solid var(--border-hairline);
+}
+.clean-app .forecast-readout {
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  margin: 8px 0;
+}
+.clean-app .corridor-timeline,
+.clean-app .replay-transport label {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.clean-app .corridor-timeline output,
+.clean-app .replay-transport output {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.clean-app .corridor-pilot input[type="range"],
+.clean-app .corridor-forecast input[type="range"],
+.clean-app .replay-transport input[type="range"] {
+  accent-color: var(--accent-primary);
+}
+.clean-app .replay-transport button[aria-pressed="true"] {
+  background-color: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+.clean-app .lab-chart {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+}
+.clean-app .lab-chart-header,
+.clean-app .lab-chart-row {
+  color: var(--ink-primary);
+}
+.clean-app .lab-chart-header span {
+  color: var(--ink-muted);
+}
+.clean-app .lab-bar-track {
+  background: var(--surface-card-strong);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+}
+.clean-app .lab-zero {
+  border-left-color: var(--ink-muted);
+}
+.clean-app .replay-panel,
+.clean-app .replay-playback {
+  background: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+}
+.clean-app .replay-policy {
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.clean-app .replay-policy legend,
+.clean-app .replay-curves figure {
+  color: var(--ink-primary);
+}
+.clean-app .replay-comparison > div {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  color: var(--ink-primary);
+}
+.clean-app .replay-comparison p,
+.clean-app .replay-curves figcaption span,
+.clean-app .replay-admissions {
+  color: var(--ink-secondary);
+}
+.clean-app .replay-curves svg {
+  background: var(--corridor-bg);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+}
+.clean-app .replay-curve-a {
+  stroke: var(--forecast-int);
+}
+.clean-app .replay-curve-b {
+  stroke: var(--forecast-warn);
+}
+.clean-app .replay-cursor {
+  stroke: var(--accent-secondary);
+}
+.clean-app .replay-events > div {
+  color: var(--ink-primary);
+}
+.clean-app table {
+  color: var(--ink-primary);
+}
+.clean-app th,
+.clean-app td {
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+.clean-app th {
+  color: var(--ink-muted);
+}
+.clean-app .research-evidence {
+  margin: 16px 0 0;
+  padding: 18px 22px;
+  border-radius: 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-elevated);
+}
+.clean-app .research-downloads a {
+  color: var(--accent-primary);
+  font-weight: 500;
+}
+@media (max-width: 760px) {
+  .clean-app .header-right {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
   }
 }
