@@ -80,6 +80,7 @@ import {routePolyline} from './routeGeometry';
 import {carPose, edges, entryProgress, lanePoint, nodes, stopProgress} from './simulation';
 import {roadHighlights, selectedVehicle, useCity} from './store';
 import {createVehicleGeometrySet, type VehicleClass} from './vehicleGeometries';
+import FancySelect from './FancySelect';
 
 type ViewPreset = CameraPreset;
 
@@ -1644,6 +1645,7 @@ const RIBBON_FRAGMENT = /* glsl */ `
   uniform float uProgress;
   uniform float uCarU;
   uniform float uOpacity;
+  uniform float uTime;
   uniform vec3 uColor;
   varying vec2 vUv;
 
@@ -1651,14 +1653,16 @@ const RIBBON_FRAGMENT = /* glsl */ `
     if (vUv.x > uProgress + 0.006) discard;
     float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.04), uProgress + 0.006, vUv.x);
     float distAcross = abs(vUv.y - 0.5) * 2.0;
-    float outerAlpha = 1.0 - smoothstep(0.82, 1.0, distAcross);
+    float outerAlpha = 1.0 - smoothstep(0.84, 1.0, distAcross);
     float edgeHighlight = smoothstep(0.66, 0.88, distAcross) * (1.0 - smoothstep(0.90, 1.0, distAcross));
-    float isAhead = smoothstep(uCarU - 0.012, uCarU + 0.008, vUv.x);
-    float tipPulse = (1.0 - smoothstep(0.92, 1.0, uProgress)) * exp(-abs(vUv.x - uProgress) * 24.0) * 0.55;
-    vec3 trailCol = vec3(0.16, 0.72, 1.0);
-    vec3 baseCol = mix(trailCol, uColor, isAhead);
-    vec3 col = mix(baseCol, vec3(0.86, 1.45, 1.40), edgeHighlight * (0.30 + 0.38 * isAhead) + tipPulse * isAhead);
-    float segAlpha = mix(0.38, 1.0, isAhead);
+    float isAhead = smoothstep(uCarU - 0.015, uCarU + 0.012, vUv.x);
+    float flowWave = 0.5 + 0.5 * sin(vUv.x * 36.0 - uTime * 5.2);
+    float tipPulse = (1.0 - smoothstep(0.92, 1.0, uProgress)) * exp(-abs(vUv.x - uProgress) * 22.0) * 0.55;
+    vec3 trailCol = vec3(0.24, 0.64, 0.98);
+    vec3 aheadCol = uColor + vec3(0.08, 0.24, 0.22) * flowWave;
+    vec3 baseCol = mix(trailCol, aheadCol, isAhead);
+    vec3 col = mix(baseCol, vec3(0.86, 1.48, 1.42), edgeHighlight * (0.28 + 0.42 * isAhead) + tipPulse * isAhead);
+    float segAlpha = mix(0.46, 0.98, isAhead);
     gl_FragColor = vec4(col, outerAlpha * headMask * segAlpha * uOpacity);
   }
 `;
@@ -1675,36 +1679,39 @@ function GrowingGpuRibbon({
   exiting: boolean;
 }) {
   const {invalidate} = useThree();
+  const matRef = useRef<ShaderMaterial>(null);
   const geometry = useMemo(() => buildRibbonGeometry(points, 1.75), [points]);
-  const uniforms = useMemo(
+  const initialUniforms = useMemo(
     () => ({
-      uProgress: {value: reducedMotion ? 1 : carU},
+      uProgress: {value: reducedMotion ? 1 : 0},
       uCarU: {value: carU},
-      uOpacity: {value: 0.80},
-      uColor: {value: new Color(0.14, 1.32, 1.22)},
+      uOpacity: {value: 0.84},
+      uTime: {value: 0},
+      uColor: {value: new Color(0.10, 1.28, 1.15)},
     }),
-    [geometry, reducedMotion],
+    [],
   );
   const progressRef = useRef(reducedMotion ? 1 : 0);
-  const startCarURef = useRef(carU);
   const exitRef = useRef(0);
 
   useEffect(() => {
     progressRef.current = reducedMotion ? 1 : 0;
-    startCarURef.current = carU;
     exitRef.current = 0;
-    uniforms.uProgress.value = reducedMotion ? 1 : carU;
-    uniforms.uCarU.value = carU;
-    uniforms.uOpacity.value = 0.80;
+    if (matRef.current) {
+      matRef.current.uniforms.uProgress.value = reducedMotion ? 1 : 0;
+      matRef.current.uniforms.uCarU.value = carU;
+      matRef.current.uniforms.uOpacity.value = 0.84;
+    }
     invalidate();
     return () => geometry.dispose();
-  }, [geometry, uniforms, reducedMotion, invalidate]);
+  }, [geometry, reducedMotion, invalidate]);
 
   useEffect(() => {
-    uniforms.uCarU.value = carU;
-    if (!exiting && uniforms.uProgress.value < carU) uniforms.uProgress.value = carU;
+    if (matRef.current) {
+      matRef.current.uniforms.uCarU.value = carU;
+    }
     invalidate();
-  }, [carU, exiting, uniforms, invalidate]);
+  }, [carU, invalidate]);
 
   useEffect(() => {
     if (exiting) invalidate();
@@ -1713,24 +1720,33 @@ function GrowingGpuRibbon({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     if (!exiting && progressRef.current < 1) {
-      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.72);
-      const t = easeOutExpo(progressRef.current);
-      uniforms.uProgress.value = startCarURef.current + (1 - startCarURef.current) * t;
+      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.65);
     } else if (exiting && exitRef.current < 1) {
       exitRef.current = reducedMotion ? 1 : Math.min(1, exitRef.current + dt / 0.32);
     }
+    const progress = reducedMotion ? 1 : easeOutExpo(progressRef.current);
     const exitFade = exiting ? 1 - exitRef.current * exitRef.current : 1;
-    uniforms.uOpacity.value = 0.80 * exitFade;
 
-    if (progressRef.current < 1 || (exiting && exitRef.current < 1)) invalidate();
+    if (matRef.current) {
+      const u = matRef.current.uniforms;
+      u.uProgress.value = progress;
+      u.uCarU.value = carU;
+      u.uOpacity.value = 0.84 * exitFade;
+      if (!reducedMotion) u.uTime.value += dt;
+    }
+
+    if (progressRef.current < 1 || (exiting && exitRef.current < 1) || (!reducedMotion && !exiting)) {
+      invalidate();
+    }
   });
 
   return (
     <mesh geometry={geometry} renderOrder={9} frustumCulled={false} raycast={() => null}>
       <shaderMaterial
+        ref={matRef}
         vertexShader={RIBBON_VERTEX}
         fragmentShader={RIBBON_FRAGMENT}
-        uniforms={uniforms}
+        uniforms={initialUniforms}
         transparent
         depthWrite={false}
         polygonOffset
@@ -1871,6 +1887,7 @@ function SelectedVehicleVisuals({
     }
   });
 
+  const startPt = visualState?.points[0];
   const endPt = visualState?.points.at(-1);
   const carU = visualState ? closestRouteFraction(visualState.points, visualState.pose.x, visualState.pose.z) : 0;
 
@@ -1885,7 +1902,8 @@ function SelectedVehicleVisuals({
             reducedMotion={reducedMotion}
             exiting={visualState.exiting}
           />
-          {endPt && !visualState.exiting && <WaypointPin position={endPt} color="#58b4ff" scale={1.15} reducedMotion={reducedMotion} />}
+          {startPt && !visualState.exiting && <WaypointPin position={startPt} color="#34d399" scale={0.95} reducedMotion={reducedMotion} />}
+          {endPt && !visualState.exiting && <WaypointPin position={endPt} color="#58b4ff" scale={1.18} reducedMotion={reducedMotion} />}
         </>
       )}
       {visualState && (
@@ -2853,15 +2871,18 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
       <div className="city-hud-top-left">
         <div className="city-hud-time-head">
           <CityClock />
-          <select
-            aria-label="昼夜模式"
+          <FancySelect
+            ariaLabel="昼夜模式"
+            pill
+            compact
             value={mode}
-            onChange={e => useCity.getState().setDaylightMode(e.target.value as DaylightMode)}
-          >
-            <option value="auto">自动昼夜</option>
-            <option value="day">日景预览</option>
-            <option value="night">夜景预览</option>
-          </select>
+            options={[
+              {value: 'auto', label: '自动昼夜'},
+              {value: 'day', label: '日景预览'},
+              {value: 'night', label: '夜景预览'},
+            ]}
+            onChange={v => useCity.getState().setDaylightMode(v)}
+          />
         </div>
         <div className="city-time-pills" role="group" aria-label="快速跳转城市时刻">
           {(

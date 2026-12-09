@@ -5,6 +5,7 @@ import { buildForecastRows, forecastHorizon, forecastHistory, predictCorridor, q
 import { forecastLaneMeters, type runForecastPair } from './corridorForecastRun';
 import bundle from './models/corridor-forecast-v1.json';
 import { useCity } from './store';
+import FancySelect from './FancySelect';
 
 type Pair = ReturnType<typeof runForecastPair>;
 const model = bundle.model as CorridorForecastModel;
@@ -168,9 +169,18 @@ export default function CorridorForecastPanel() {
     <summary><span><span className="eyebrow">SPILLBACK FORECAST</span><strong>20 秒回堵预警（矢量预测与干预对照）</strong></span><b>展开 ↗</b></summary>
     <p className="hint">东向出口 13–14（标准三路口基准路网 {bundle.model ? 'organic-corridor-v1' : ''}，独立于当前三维场景）。拖动时间轴，先看模型判断，再揭晓仿真里的未来 20 秒。</p>
     <div className="replay-transport corridor-toolbar">
-      <label className="inline-select-label">测试集案例<select value={caseType} disabled={busy} onChange={event => {
-        setCaseType(event.target.value); setPair(null); setStatus(''); setError('');
-      }}><option value="intervention">处置预演</option>{summary.failure && <option value="failure">漏报案例</option>}</select></label>
+      <label className="inline-select-label">测试集案例<FancySelect
+        ariaLabel="测试集案例"
+        value={caseType}
+        disabled={busy}
+        options={[
+          { value: 'intervention', label: '处置预演' },
+          ...(summary.failure ? [{ value: 'failure', label: '漏报案例' }] : []),
+        ]}
+        onChange={next => {
+          setCaseType(next); setPair(null); setStatus(''); setError('');
+        }}
+      /></label>
       <button type="button" className="primary" disabled={busy} onClick={run}>运行预测案例</button>
       {busy && <button type="button" onClick={() => { stop(); setStatus('已取消计算'); }}>取消计算</button>}
     </div>

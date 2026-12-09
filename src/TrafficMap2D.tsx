@@ -5,6 +5,7 @@ import {activeExpresswayKeys, entryProgress, lanePoint, stopProgress} from './ne
 import {routePolyline} from './routeGeometry';
 import {roadHighlights, selectedVehicle, useCity} from './store';
 import type {ReplayVehicle} from './pairedSceneReplay';
+import FancySelect, {type SelectOption} from './FancySelect';
 
 type Layer = 'traffic' | 'speed' | 'queue';
 
@@ -82,25 +83,43 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
   const viewBox = followPose ? [followPose.x - 75, followPose.z - 75, 150, 150] : fullMap;
   const mapCars = replay?.vehicles ?? sim.cars.filter(car => car.id !== currentVehicle?.id).concat(selectedCar ?? []);
   const routePoints = useMemo(() => routePolyline(route).map(([x, , z]) => x + ',' + z).join(' '), [route]);
+  const vehicleRoutePoints = useMemo(
+    () => (currentVehicle && currentVehicle.path.length >= 2 ? routePolyline(currentVehicle.path).map(([x, , z]) => x + ',' + z).join(' ') : ''),
+    [currentVehicle],
+  );
+  const carOptions = useMemo<SelectOption<number | ''>[]>(() => {
+    const opts: SelectOption<number | ''>[] = [
+      {value: '', label: sim.cars.length ? '选择车辆' : '暂无在途车辆'},
+    ];
+    if (currentVehicle?.arrived) {
+      opts.push({value: currentVehicle.id, label: `#${currentVehicle.id} · 已到达`});
+    }
+    for (const car of sim.cars) {
+      opts.push({value: car.id, label: `#${car.id} · ${names[car.path[car.path.length - 1]]}`});
+    }
+    return opts;
+  }, [sim.cars, currentVehicle, revision]);
 
   return <div className="traffic-map">
     <div className="traffic-map-controls">
       <label>道路搜索<input type="search" placeholder="路口名称或道路 ID" value={query} onChange={e => setQuery(e.target.value)}/></label>
-      <label>道路<select aria-label="地图道路" value={matchingLanes.some(lane => lane.key === selectedRoad) ? selectedRoad : ''} onChange={e => useCity.setState({selectedRoad: e.target.value})}>
-        <option value="" disabled>{matchingLanes.length ? '选择道路' : '没有匹配道路'}</option>
-        {matchingLanes.map(lane => <option key={lane.key} value={lane.key}>{lane.label} [{lane.key}]</option>)}
-      </select></label>
-      <label>路口<select aria-label="地图路口" value={selected} onChange={e => useCity.setState({selected: +e.target.value})}>
-        {nodes.map(node => <option key={node.id} value={node.id}>{names[node.id]}</option>)}
-      </select></label>
-      {!replay && <label>车辆<select aria-label="地图车辆" value={currentVehicle?.id ?? ''} onChange={e => selectVehicle(e.target.value ? +e.target.value : null)}>
-        <option value="">{sim.cars.length ? '选择车辆' : '暂无在途车辆'}</option>
-        {currentVehicle?.arrived && <option value={currentVehicle.id}>#{currentVehicle.id} · 已到达</option>}
-        {sim.cars.map(car => <option key={car.id} value={car.id}>#{car.id} · {names[car.path[car.path.length - 1]]}</option>)}
-      </select></label>}
-      <label>图层<select aria-label="地图图层" value={layer} onChange={e => setLayer(e.target.value as Layer)}>
-        <option value="traffic">交通状态</option><option value="speed">平均速度</option><option value="queue">排队计数</option>
-      </select></label>
+      <label>道路<FancySelect ariaLabel="地图道路" placeholder={matchingLanes.length ? '选择道路' : '没有匹配道路'}
+        value={matchingLanes.some(lane => lane.key === selectedRoad) ? selectedRoad : ''}
+        options={matchingLanes.map(lane => ({value: lane.key, label: `${lane.label} [${lane.key}]`}))}
+        onChange={key => { if (key) useCity.setState({selectedRoad: key}); }}/></label>
+      <label>路口<FancySelect ariaLabel="地图路口" value={selected}
+        options={nodes.map(node => ({value: node.id, label: names[node.id]}))}
+        onChange={id => useCity.setState({selected: id})}/></label>
+      {!replay && <label>车辆<FancySelect ariaLabel="地图车辆" value={currentVehicle?.id ?? ''}
+        options={carOptions}
+        onChange={id => selectVehicle(id === '' ? null : id)}/></label>}
+      <label>图层<FancySelect ariaLabel="地图图层" value={layer}
+        options={[
+          {value: 'traffic', label: '交通状态'},
+          {value: 'speed', label: '平均速度'},
+          {value: 'queue', label: '排队计数'},
+        ]}
+        onChange={v => setLayer(v as Layer)}/></label>
     </div>
     <svg className="traffic-map-svg" viewBox={viewBox.join(' ')} aria-hidden="true">
       {underlays.map((u, idx) => (
@@ -132,6 +151,7 @@ export default function TrafficMap2D({start, end}: {start: number; end: number})
         </g>;
       })}
       {!replay && routePoints && <polyline className="traffic-route" points={routePoints}/>}
+      {!replay && vehicleRoutePoints && <polyline className="vehicle-planned-route" points={vehicleRoutePoints}/>}
       {nodes.map(node => <circle key={node.id} className={node.id === selected ? 'map-junction selected' : 'map-junction'} cx={node.x} cy={node.z}
         r={node.id === selected ? 4 : 2.5} onClick={() => useCity.setState({selected: node.id})}><title>{names[node.id]}</title></circle>)}
       {!replay && ([['起', start], ['终', end]] as const).map(([text, id], i) => <g className={'map-endpoint endpoint-' + i} key={text}

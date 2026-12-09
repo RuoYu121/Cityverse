@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {names, type AdmissionReason, type Routing} from './simulation';
 import {liveRoutingLabels} from './routingLabels';
 import {useCity} from './store';
+import FancySelect from './FancySelect';
 import {
   createReplayRequest, recoveryQueue, replayJunctions, replayPresets,
   type ReplayFrame, type ReplayPolicy, type ReplayPreset, type ReplayRequest,
@@ -21,14 +22,12 @@ function PolicyFields({side, value, onChange, busy}: {
 }) {
   return <fieldset disabled={busy} className="replay-policy">
     <legend>策略 {side}</legend>
-    <label>信号<select aria-label={`策略 ${side} 信号`} value={value.mode}
-      onChange={e => onChange({...value, mode:e.target.value as ReplayPolicy['mode']})}>
-      <option value="fixed">固定配时</option><option value="adaptive">自适应控制</option>
-    </select></label>
-    <label>路线<select aria-label={`策略 ${side} 路线`} value={value.routing}
-      onChange={e => onChange({...value, routing:e.target.value as Routing})}>
-      {(Object.keys(liveRoutingLabels) as Routing[]).map(routing => <option key={routing} value={routing}>{liveRoutingLabels[routing]}</option>)}
-    </select></label>
+    <label>信号<FancySelect ariaLabel={`策略 ${side} 信号`} value={value.mode} disabled={busy}
+      options={[{value:'fixed',label:'固定配时'},{value:'adaptive',label:'自适应控制'}]}
+      onChange={mode => onChange({...value, mode})}/></label>
+    <label>路线<FancySelect ariaLabel={`策略 ${side} 路线`} value={value.routing} disabled={busy}
+      options={(Object.keys(liveRoutingLabels) as Routing[]).map(routing => ({value:routing, label:liveRoutingLabels[routing]}))}
+      onChange={routing => onChange({...value, routing})}/></label>
     <label className="replay-check"><input type="checkbox" checked={value.turnFairness}
       onChange={e => onChange({...value, turnFairness:e.target.checked})}/>转向等待保护</label>
   </fieldset>;
@@ -66,11 +65,9 @@ function JunctionReplay({frame}: {frame: ReplayFrame}) {
   const junction = frame.junctions[node];
   return <details className="reroute-details">
     <summary>回放路口解释</summary>
-    <label>检查路口<select aria-label="回放路口" value={junction ? node : ''}
-      onChange={e=>useCity.setState({selected:+e.target.value})}>
-      {!junction&&<option value="" disabled>选择采样路口</option>}
-      {replayJunctions.map(id => <option key={id} value={id}>{names[id]}</option>)}
-    </select></label>
+    <label>检查路口<FancySelect ariaLabel="回放路口" value={junction ? node : ''} placeholder="选择采样路口"
+      options={replayJunctions.map(id => ({value: id, label: names[id]}))}
+      onChange={id => { if (typeof id === 'number') useCity.setState({selected: id}); }}/></label>
     {junction && <>
       <p className="hint">下游受阻 A {junction.blockedA} 辆，B {junction.blockedB} 辆。{frame.signals[node].reason}</p>
       {junction.approaches.length ? <ul className="replay-admissions">{junction.approaches.map(attempt => <li key={attempt.vehicleId}>
@@ -232,9 +229,9 @@ export default function ScenarioReplay() {
     <h3>同场景 A/B 回放</h3>
     <p className="hint">共用路网、出发计划与事件时间轴。以 0.1 秒推进，按 1 秒采样。回放在主交通视图中查看。</p>
     <div className="replay-inputs">
-      <label>回放预设<select disabled={busy} value={request.preset} onChange={e=>setRequest(createReplayRequest(e.target.value as ReplayPreset,Number(seed)))}>
-        {(Object.keys(replayPresets) as ReplayPreset[]).map(preset=><option key={preset} value={preset}>{replayPresets[preset]}</option>)}
-      </select></label>
+      <label>回放预设<FancySelect ariaLabel="回放预设" disabled={busy} value={request.preset}
+        options={(Object.keys(replayPresets) as ReplayPreset[]).map(preset=>({value:preset,label:replayPresets[preset]}))}
+        onChange={preset=>setRequest(createReplayRequest(preset,Number(seed)))}/></label>
       <label>回放种子<input type="number" min={0} max={4294967295} value={seed} disabled={busy} onChange={e=>setSeed(e.target.value)}/></label>
       {sides.map(key=><PolicyFields key={key} side={key} value={request.policies[key]} busy={busy}
         onChange={policy=>setRequest(previous=>({...previous, policies:{...previous.policies,[key]:policy}}))}/>)}

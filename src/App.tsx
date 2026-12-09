@@ -15,6 +15,7 @@ import type {MapId} from './maps/types';
 import {followingLabels} from './following';
 import {liveRoutingLabels} from './routingLabels';
 import {useCity, type UiTheme} from './store';
+import FancySelect from './FancySelect';
 import {names, nodes, routeDistance, type AdmissionAttempt, type AdmissionReason, type Movement, type Routing, type Scenario} from './simulation';
 
 const City = lazy(() => import('./City'));
@@ -77,7 +78,17 @@ function Header({onReset}: {onReset: () => void}) {
     </div>
     <div className="header-right"><div className="status"><i/> {running?'仿真运行':'仿真暂停'} <b>{clock}</b></div>
       <div className="controls"><button className="run-button" onClick={()=>useCity.setState({running:!running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button>
-        <select aria-label="仿真速度" value={rate} onChange={e=>useCity.setState({rate:+e.target.value})}><option value={1}>1× 速度</option><option value={2}>2× 速度</option><option value={4}>4× 速度</option></select>
+        <FancySelect
+          ariaLabel="仿真速度"
+          compact
+          value={rate}
+          options={[
+            {value: 1, label: '1× 速度'},
+            {value: 2, label: '2× 速度'},
+            {value: 4, label: '4× 速度'},
+          ]}
+          onChange={v => useCity.setState({rate: v})}
+        />
         <button onClick={onReset}>↻ 重置</button>
       </div>
     </div>
@@ -244,9 +255,12 @@ function JunctionStatus() {
       <button type="button" className="mini-focus-btn" onClick={() => useCity.getState().focusNodeIn3D(selected, '#0ea5e9')}>🎯 定位</button>
     </div>
     <label className="junction-select-row">切换路口
-      <select aria-label="选择路口" value={selected} onChange={e => useCity.getState().focusNodeIn3D(+e.target.value, '#0ea5e9')}>
-        {names.map((n, i) => <option value={i} key={i}>{n}</option>)}
-      </select>
+      <FancySelect
+        ariaLabel="选择路口"
+        value={selected}
+        options={names.map((n, i) => ({value: i, label: n}))}
+        onChange={id => useCity.getState().focusNodeIn3D(id, '#0ea5e9')}
+      />
     </label>
     <div className="junction-name">{names[selected]} <span>{phase}</span></div>
     <div className="queue-line"><span>A 组排队 <b>{queues[0]}</b></span><span>B 组排队 <b>{queues[1]}</b></span></div>
@@ -449,7 +463,7 @@ export default function App() {
    </div>
    <aside className="clean-sidebar">
     {replaying && <p className="hint">路径规划、车辆检查、交通事件和控制设置仍操作实时仿真。</p>}
-    <div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起终点即时交互定位</small></div></div><div className="route-fields"><label>起点<select value={start} onChange={e=>{const id=+e.target.value;setStart(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#0ea5e9');}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label><label>终点<select value={end} onChange={e=>{const id=+e.target.value;setEnd(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#10b981');}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
+    <div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起终点即时交互定位</small></div></div><div className="route-fields"><label>起点<FancySelect ariaLabel="起点" value={start} options={names.map((n,i)=>({value:i,label:n}))} onChange={id=>{setStart(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#0ea5e9');}}/></label><label>终点<FancySelect ariaLabel="终点" value={end} options={names.map((n,i)=>({value:i,label:n}))} onChange={id=>{setEnd(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#10b981');}}/></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
      {routeSnapshot&&routeTime===routeSnapshot.time&&start===routeSnapshot.start&&end===routeSnapshot.end&&<RouteComparison snapshot={routeSnapshot} onShow={path=>{useCity.setState({route:path});useCity.getState().focusRouteIn3D(path);}}/>}
     <LatestReroute onShow={showRoute}/>
     </div>

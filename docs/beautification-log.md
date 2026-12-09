@@ -227,6 +227,11 @@
   - `CorridorPilotPanel` 与 `CorridorForecastPanel` 统一采用 `.lab-card` 毛玻璃卡片边框，文件选择框重构为胶囊触发器 `.file-upload-pill`。
 - **远端构建、全量测试与浏览器实景验收（`10.40.12.22`）**：`npm run build` 在 `4.67s` 内通过，`npm test` **17 个测试文件 / 140 项测试全部通过**；实机 Chrome 覆盖珠江新城 4 向拖拽旋转（0 黑框闪烁）、`计算推荐路线` Hover 高对比度、`2D 路网` / `全城轨迹` / `🔬 走廊试点` / `📈 回堵预测` 全浅色一致性及深浅主题秒切换，全程 **0 报错 / 0 失败请求**。
 
+### Milestone 8：全站自定义毛玻璃下拉框、车辆全行程规划轨迹与 GitHub 推送（Phase 11 完成）
+- **自定义 `<FancySelect>` 彻底替代全站原生 `<select>`（`src/FancySelect.tsx` / `src/style.css` / 12 个 UI 组件）**：针对「`appearance: none` 只改变合拢态、展开弹层仍为系统十年前原生样式」的根因，新增 `createPortal` 毛玻璃弹层选择器 `<FancySelect>` 并移除全站最后一个原生 `<select>`（`select` 标签计数归 `0`）；选项 ≥ 12 时自动开启内嵌搜索框，自适应浅色/深色玻璃视觉并在浏览器实测验证 `起点` 搜索过滤、`仿真速度`、`昼夜模式` 与深色主题下拉框均正常交互且 0 报错。
+- **修复点击车辆完整规划轨迹渲染（`City.tsx` / `TrafficMap2D.tsx` / `VehicleInspection.tsx` / `cityModels.test.ts`）**：排查并修复 `GrowingGpuRibbon` 因 Three.js `ShaderMaterial` 克隆 `uniforms` 造成 `matRef.current.uniforms.uProgress` 始终卡死在初始 `carU` 而不向前生长至终点的 Bug；重做双段流光（已过段蓝轨 + 前方脉冲亮青完整路径）并叠加起点绿标 / 终点蓝标、`2D 路网` 完整规划轨迹虚线及侧栏逐路口路径链；新增在途车辆完整规划折线单测通过验证。
+- **构建、全量单测与 GitHub 同步（`RuoYu121/Cityverse`）**：`10.40.12.22` 端 `npm run build` 与 **17 个测试文件 / 141 项测试全绿**；本地提交后推送至小组 GitHub 仓库 `https://github.com/RuoYu121/Cityverse`（`main`），并同步更新远端 `D:\Cityverse\.git` 与预览服务。
+
 ---
 
 ## 三、给后续 AI 的交接指南与协作规范

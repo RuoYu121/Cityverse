@@ -3,6 +3,7 @@ import { createCorridorPilot, validateCorridorPilot, type CorridorPilotResult } 
 import type { CorridorNetworkData } from './networkImport';
 import type { ReplayFrame } from './pairedSceneReplay';
 import { useCity } from './store';
+import FancySelect from './FancySelect';
 
 type Side = 'A' | 'B';
 type WorkerMessage = { type: 'progress'; done: number; total: number }
@@ -220,12 +221,13 @@ export default function CorridorPilotPanel() {
           onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void importCase(file); event.currentTarget.value = ''; }}/>
       </label>
       <button onClick={() => saveJson(`cityverse-corridor-${input.seed}-case.json`, input)}>下载案例 JSON</button>
-      <label className="inline-select-label">策略 B<select aria-label="走廊策略 B" value={input.comparison ?? 'fixed'} disabled={busy || loading}
-        onChange={event => {
-          setInput({ ...input, comparison: event.target.value === 'pressure-v1' ? 'pressure-v1' : 'fixed' });
+      <label className="inline-select-label">策略 B<FancySelect ariaLabel="走廊策略 B" value={input.comparison ?? 'fixed'} disabled={busy || loading}
+        options={[{ value: 'fixed', label: '固定配时' }, { value: 'pressure-v1', label: '压力评分（研究）' }]}
+        onChange={next => {
+          setInput({ ...input, comparison: next === 'pressure-v1' ? 'pressure-v1' : 'fixed' });
           setStatus('');
           setResult(null);
-        }}><option value="fixed">固定配时</option><option value="pressure-v1">压力评分（研究）</option></select></label>
+        }}/></label>
     </div>
     <p className="hint">合成试点 · 标准三路口基准走廊 {input.network.version}（独立于当前三维城市场景） · 种子 {input.seed} · {input.demand.departures.length} 次出发</p>
     {status && <p role="status">{status}</p>}
@@ -266,9 +268,9 @@ export default function CorridorPilotPanel() {
       </div>
 
       <div className="replay-actions corridor-inspect-row">
-        <label className="inline-select-label">检查路口<select aria-label="走廊路口" value={node} onChange={event => setNode(+event.target.value)}>
-          {[11, 12, 13].map(id => <option key={id} value={id}>{id} {result.config.network.nodes.find(point => point.id === id)?.name}</option>)}
-        </select></label>
+        <label className="inline-select-label">检查路口<FancySelect ariaLabel="走廊路口" value={node}
+          options={[11, 12, 13].map(id => ({ value: id, label: `${id} ${result.config.network.nodes.find(point => point.id === id)?.name ?? ''}` }))}
+          onChange={v => setNode(v)}/></label>
         {selectedJunction && <p className="hint">{frame.signals[node].reason} · 下游受阻 {selectedJunction.blockedA + selectedJunction.blockedB} 辆</p>}
       </div>
       <div className="table-scroll"><table aria-label="走廊策略对照" className="html-metric-table">

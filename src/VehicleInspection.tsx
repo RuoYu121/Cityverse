@@ -33,6 +33,7 @@ export default function VehicleInspection({onShow}: {onShow: (path: number[], ti
       <div><dt>速度</dt><dd>{arrived ? '已离场' : (speed * 3.6).toFixed(1) + ' km/h'}</dd></div>
     </dl>
     <p className="hint">行程 {names[path[0]]} → {names[path[path.length - 1]]} · {routeDistance(path).toFixed(0)} 米</p>
+    <p className="vehicle-route-chain">规划路线：{path.map(i => names[i]).join(' → ')}</p>
     <div className="event-actions">
       <button disabled={arrived} onClick={focusCarIn3D}>🎯 定位</button>
       <button disabled={arrived} aria-pressed={following} onClick={() => setFollowing(!following)}>{following ? '停止跟随' : '跟随车辆'}</button>

@@ -2,6 +2,7 @@ import {useState} from 'react';
 import data from '../docs/experiments/turn-green-constraint/summary.json';
 import csv from '../docs/experiments/turn-green-constraint/comparison.csv?url';
 import records from '../docs/experiments/turn-green-constraint/results.json?url';
+import FancySelect from './FancySelect';
 
 const seconds=(value:number|null)=>value?.toFixed(1)??'—';
 
@@ -16,15 +17,9 @@ export default function TurnGreenEvidence(){
     <summary>绿灯延长的对向等待约束 · {data.runs} 次</summary>
     <p className="hint">三组都启用等待排序和直行让行。对向可通行的队首近线等待达到 {data.policy.opposingWaitLimit} 秒时，停止额外延长绿灯。</p>
     <div className="lab-params">
-      <label>种子分组<select aria-label="绿灯实验种子" value={cohort} onChange={event=>setCohort(event.target.value)}>
-        {data.cohorts.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-      </select></label>
-      <label>场景<select aria-label="绿灯实验场景" value={scenario} onChange={event=>setScenario(event.target.value)}>
-        {data.scenarios.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-      </select></label>
-      <label>需求<select aria-label="绿灯实验需求" value={interval} onChange={event=>setInterval(Number(event.target.value))}>
-        {data.intervals.map(item=><option key={item} value={item}>每次 {data.settings.demandSeconds/item} 辆</option>)}
-      </select></label>
+      <label>种子分组<FancySelect ariaLabel="绿灯实验种子" value={cohort} options={data.cohorts.map(item=>({value:item.id,label:item.label}))} onChange={v=>setCohort(v)}/></label>
+      <label>场景<FancySelect ariaLabel="绿灯实验场景" value={scenario} options={data.scenarios.map(item=>({value:item.id,label:item.label}))} onChange={v=>setScenario(v)}/></label>
+      <label>需求<FancySelect ariaLabel="绿灯实验需求" value={interval} options={data.intervals.map(item=>({value:item,label:`每次 ${data.settings.demandSeconds/item} 辆`}))} onChange={v=>setInterval(v)}/></label>
     </div>
     <div className="table-scroll">
       <table aria-label="绿灯延长策略对照">

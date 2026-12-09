@@ -272,3 +272,8 @@
 - [x] **修复 `计算推荐路线` Hover 白字白底不可见问题 (`src/style.css`)**：提升 `.clean-app button.primary` / `:hover` / `:active` 特异性以覆盖通用按钮 hover，提供深浅主题皆高对比清晰可读的渐变悬停反馈
 - [x] **远端构建、全量测试与浏览器实景验收**：`npm run build`（4.67s）与 `17/17` 测试文件（`140/140` 用例）全绿，Chrome 实景旋转珠江新城、Hover 主按钮、遍历 2D/全城轨迹/走廊试点/20s 预测与深浅主题切换全程 **0 报错 / 0 失败请求**
 - [x] **Git 阶段保存**：提交 Phase 10 快照并安全同步 `.git` 至 `10.40.12.22`
+
+### Phase 11：全站自定义毛玻璃下拉菜单、车辆完整规划轨迹与 GitHub 同步（已完成）
+- [x] **全站自定义毛玻璃下拉菜单 (`src/FancySelect.tsx` / `src/style.css` & 全量 12 个组件)**：新建基于 `createPortal` 的 `<FancySelect>` 组件并 100% 替换全站全部原生 `<select>`（顶栏 `仿真速度`、3D HUD `昼夜模式`、侧栏 `起点/终点/切换路口`、`交通事件`、`2D 路网`、走廊试点/20s 预测及实验室各对照面板）；支持自动上下翻转、宽列表内嵌实时搜索过滤、键盘导航（`↑/↓/Enter/Esc`）以及浅色/暮色/深色毛玻璃弹层自适应
+- [x] **修复点击车辆仅显示已驶过轨迹 (`src/City.tsx` / `src/TrafficMap2D.tsx` / `src/VehicleInspection.tsx` / `src/style.css`)**：修复 `GrowingGpuRibbon` 中 `<shaderMaterial uniforms={...}>` 因 Three.js 构造克隆导致 `uProgress` 永远冻结在初始 `carU` 的隐蔽 Bug，改为通过 `matRef.current.uniforms` 直接更新并从 `0 -> 1` 平滑扫过全路径；以已过段柔和天空蓝 (`vUv.x < uCarU`) + 前方待驶完整规划段亮青脉冲流光 (`vUv.x >= uCarU`) + 起终点双 `WaypointPin` + `2D 路网` 虚线轨迹（`.vehicle-planned-route`）+ 侧栏完整路口链（`.vehicle-route-chain`）呈现全流程路线；在 [cityModels.test.ts](file:///Users/zcy666/develops/finger_seg_dist/Cityverse/src/cityModels.test.ts) 增加在途车辆完整规划折线单测
+- [x] **推送小组 GitHub 仓库**：提交 Phase 11 快照并推送至 `https://github.com/RuoYu121/Cityverse` (`origin/main`)，同步最新 `.git` 至 `10.40.12.22`

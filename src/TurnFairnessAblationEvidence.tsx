@@ -2,6 +2,7 @@ import {useState} from 'react';
 import data from '../docs/experiments/turn-fairness-ablation/summary.json';
 import csv from '../docs/experiments/turn-fairness-ablation/comparison.csv?url';
 import records from '../docs/experiments/turn-fairness-ablation/results.json?url';
+import FancySelect from './FancySelect';
 
 function signed(value:number|null){
   if(value===null)return '—';
@@ -19,15 +20,9 @@ export default function TurnFairnessAblationEvidence(){
     <summary>三项规则拆分对照 · {data.runs} 次</summary>
     <p className="hint">组合规则下使用自适应信号。八种开关组合共用相同的出发序列，每组取三种子均值。</p>
     <div className="lab-params">
-      <label>种子分组<select aria-label="拆分实验种子" value={cohort} onChange={event=>setCohort(event.target.value)}>
-        {data.cohorts.map(group=><option key={group.id} value={group.id}>{group.label}</option>)}
-      </select></label>
-      <label>场景<select aria-label="拆分实验场景" value={scenario} onChange={event=>setScenario(event.target.value)}>
-        {data.scenarios.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-      </select></label>
-      <label>需求<select aria-label="拆分实验需求" value={interval} onChange={event=>setInterval(Number(event.target.value))}>
-        {data.demandLevels.map(level=><option key={level.interval} value={level.interval}>{level.label}</option>)}
-      </select></label>
+      <label>种子分组<FancySelect ariaLabel="拆分实验种子" value={cohort} options={data.cohorts.map(group=>({value:group.id,label:group.label}))} onChange={v=>setCohort(v)}/></label>
+      <label>场景<FancySelect ariaLabel="拆分实验场景" value={scenario} options={data.scenarios.map(item=>({value:item.id,label:item.label}))} onChange={v=>setScenario(v)}/></label>
+      <label>需求<FancySelect ariaLabel="拆分实验需求" value={interval} options={data.demandLevels.map(level=>({value:level.interval,label:level.label}))} onChange={v=>setInterval(v)}/></label>
     </div>
     <div className="table-scroll">
       <table aria-label="单项规则平均影响">
