@@ -15,6 +15,7 @@ import {
 } from 'three';
 import {getCityScene} from './cityModels';
 import {dayAtmosphere, dayState, sunDirection} from './dayCycle';
+import {zhujiangDefinition} from './maps/zhujiangNetwork';
 import {createCoastDistanceTexture} from './proceduralTextures';
 import {useCity} from './store';
 
@@ -173,6 +174,15 @@ const URBAN_GROUND_FRAGMENT = /* glsl */ `
   }
 `;
 
+function pointToSegDistXZ(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const len2 = vx * vx + vz * vz;
+  if (len2 < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / len2));
+  return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+}
+
 function ZhujiangMetropolisContext({
   daylightRef,
 }: {
@@ -189,6 +199,161 @@ function ZhujiangMetropolisContext({
   const cantonBeaconRef = useRef<MeshBasicMaterial>(null);
 
   const layout = useMemo(() => {
+    const netNodes = zhujiangDefinition.nodes;
+    const adj = netNodes.map(() => [] as number[]);
+    for (const [a, b] of zhujiangDefinition.links) {
+      adj[a].push(b);
+      adj[b].push(a);
+    }
+    const expSet = new Set(zhujiangDefinition.expresswayLinks ?? []);
+    const isExpNodeEdge = (a: number, b: number) => expSet.has(`${a}-${b}`) || expSet.has(`${b}-${a}`);
+
+    type ExtRoad = {
+      ax: number;
+      az: number;
+      bx: number;
+      bz: number;
+      cx: number;
+      cz: number;
+      len: number;
+      angle: number;
+      w: number;
+      y: number;
+    };
+    const roads: ExtRoad[] = [];
+    const pushSeg = (ax: number, az: number, bx: number, bz: number, w: number, y = 0.125) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) return;
+      roads.push({
+        ax,
+        az,
+        bx,
+        bz,
+        cx: (ax + bx) / 2,
+        cz: (az + bz) / 2,
+        len,
+        angle: Math.atan2(dx, dz),
+        w,
+        y,
+      });
+    };
+
+    // Derive exact outer continuations directly from zhujiangDefinition border nodes & incoming tangents
+    const eastBorderZ: number[] = [];
+    for (const n of netNodes) {
+      const nbrs = adj[n.id].map(id => ({id, node: netNodes[id]}));
+      if (n.z < -170) {
+        const inner = nbrs.slice().sort((a, b) => b.node.z - a.node.z)[0];
+        if (inner && inner.node.z > n.z + 8) {
+          let vx = n.x - inner.node.x;
+          let vz = n.z - inner.node.z;
+          const vl = Math.hypot(vx, vz) || 1;
+          vx /= vl;
+          vz /= vl;
+          const targetZ = isExpNodeEdge(n.id, inner.id) || Math.abs(n.x + 277.8) < 4 || Math.abs(n.x - 117.6) < 4 ? -415 : -296;
+          const t = (targetZ - n.z) / Math.min(-0.2, vz);
+          pushSeg(n.x, n.z, n.x + vx * t, n.z + vz * t, isExpNodeEdge(n.id, inner.id) ? 10.6 : 9.0);
+        }
+      }
+      if (n.z > 180) {
+        const inner = nbrs.slice().sort((a, b) => a.node.z - b.node.z)[0];
+        if (inner && inner.node.z < n.z - 8) {
+          let vx = n.x - inner.node.x;
+          let vz = n.z - inner.node.z;
+          const vl = Math.hypot(vx, vz) || 1;
+          vx /= vl;
+          vz /= vl;
+          const t = (224 - n.z) / Math.max(0.2, vz);
+          pushSeg(n.x, n.z, n.x + vx * t, n.z + vz * t, isExpNodeEdge(n.id, inner.id) ? 10.6 : 9.0);
+        }
+      }
+      if (n.x < -270) {
+        const inner = nbrs.slice().sort((a, b) => b.node.x - a.node.x)[0];
+        if (inner && inner.node.x > n.x + 10) {
+          let vx = n.x - inner.node.x;
+          let vz = n.z - inner.node.z;
+          const vl = Math.hypot(vx, vz) || 1;
+          vx /= vl;
+          vz /= vl;
+          const targetX = isExpNodeEdge(n.id, inner.id) || Math.abs(n.z + 122.4) < 8 ? -540 : -405;
+          const t = (targetX - n.x) / Math.min(-0.2, vx);
+          pushSeg(n.x, n.z, n.x + vx * t, n.z + vz * t, isExpNodeEdge(n.id, inner.id) ? 10.6 : 9.0);
+        }
+      }
+      if (n.x > 270) {
+        const inner = nbrs.slice().sort((a, b) => a.node.x - b.node.x)[0];
+        if (inner && inner.node.x < n.x - 10) {
+          let vx = n.x - inner.node.x;
+          let vz = n.z - inner.node.z;
+          const vl = Math.hypot(vx, vz) || 1;
+          vx /= vl;
+          vz /= vl;
+          const isArterial = isExpNodeEdge(n.id, inner.id) || Math.abs(n.z + 119) < 8 || Math.abs(n.z - 17.6) < 8;
+          const targetX = isArterial ? 540 : 395;
+          const t = (targetX - n.x) / Math.max(0.2, vx);
+          pushSeg(n.x, n.z, n.x + vx * t, n.z + vz * t, isExpNodeEdge(n.id, inner.id) ? 10.6 : 9.0);
+          eastBorderZ.push(n.z);
+        }
+      }
+    }
+
+    // Perimeter ring collectors & south-bank Haizhu arterials
+    pushSeg(-560, 224, 560, 224, 12.5, 0.13); // Linjiang Blvd
+    pushSeg(-530, -296, 530, -296, 10.5); // Tianhe North collector
+    pushSeg(-405, -405, -405, 224, 11.0); // West Guangzhou Ave outer collector
+    pushSeg(395, -405, 395, 224, 11.5); // East Liede Ave collector
+    pushSeg(-540, 412, 540, 412, 11.5); // Haizhu Yuejiang Rd
+    pushSeg(-277.8, 412, -277.8, 565, 11.5); // Guangzhou Bridge South continuation
+    pushSeg(395, 412, 395, 565, 11.5); // Liede Bridge South continuation
+
+    // Pearl River Bridges (广州大桥 aligned to x=-277.8, 猎德大桥 aligned to x=395)
+    pushSeg(-277.8, 224, -277.8, 412, 13.5, 3.2);
+    pushSeg(395, 224, 395, 412, 13.5, 3.5);
+
+    // Split outer park lawns strictly between extended roads & bridges so zero clipping occurs
+    const sortedEastZ = [...eastBorderZ].sort((a, b) => a - b);
+    const lawns: Array<{x: number; z: number; w: number; d: number; tone: string}> = [];
+    const parkEastCandidates: Array<[number, number]> = [
+      [-165, -126],
+      [-110, -68],
+      [-50, 8],
+      [28, 58],
+      [78, 112],
+      [130, 174],
+    ];
+    for (const [z0, z1] of parkEastCandidates) {
+      const midZ = (z0 + z1) / 2;
+      const d = z1 - z0;
+      if (d < 16) continue;
+      // Check against actual East roads in [296, 382]
+      const blockedByEastRoad = sortedEastZ.some(ez => Math.abs(midZ - ez) < d * 0.5 + 8);
+      if (blockedByEastRoad) {
+        // Still allow clean strip inside sub-gap around road lines
+        const safeSubD = Math.min(d, 26);
+        if (safeSubD >= 16) lawns.push({x: 336, z: midZ, w: 80, d: safeSubD, tone: '#4e8154'});
+      } else {
+        lawns.push({x: 336, z: midZ, w: 82, d: d - 4, tone: '#4e8154'});
+      }
+    }
+    // Additional Zhujiang Park east of Liede Ave (x in [414, 505], away from arterial strips)
+    lawns.push(
+      {x: 458, z: -48, w: 82, d: 96, tone: '#4a7c50'},
+      {x: 458, z: 96, w: 82, d: 108, tone: '#518456'},
+    );
+    // South riverside parkway split cleanly around Guangzhou Bridge (-277.8) & Liede Bridge (395)
+    lawns.push(
+      {x: -410, z: 245, w: 205, d: 18, tone: '#528457'},
+      {x: 58, z: 245, w: 620, d: 18, tone: '#528457'},
+      {x: 482, z: 245, w: 120, d: 18, tone: '#528457'},
+    );
+    // Canton Tower South-bank plaza greenbelt
+    lawns.push(
+      {x: 112, z: 456, w: 42, d: 52, tone: '#4d7e55'},
+      {x: 208, z: 456, w: 42, d: 52, tone: '#4d7e55'},
+    );
+
     const buildings: Array<{x: number; z: number; w: number; h: number; d: number; tone: string}> = [];
     const glows: Array<{x: number; y: number; z: number; w: number; d: number}> = [];
     const TONES = ['#6e7c83', '#7d898e', '#5d6c75', '#878d86', '#536471'];
@@ -198,17 +363,40 @@ function ZhujiangMetropolisContext({
       return seed / 4294967296;
     };
 
-    const addCluster = (x0: number, x1: number, z0: number, z1: number, step: number, hMin: number, hMax: number, skipPark = false) => {
+    const isBuildingClear = (bx: number, bz: number, w: number, d: number) => {
+      // Keep core CBD interior parcel boundary & border roads completely clear
+      if (bx > -296 && bx < 294 && bz > -206 && bz < 204) return false;
+      // Keep Linjiang Ave + Pearl River + Riverside Parkway + Haizhu Yuejiang Rd clear
+      if (bz > 208 && bz < 428) return false;
+      // Keep Canton Tower plaza radial clearance
+      if (Math.hypot(bx - 160, bz - 456) < 62) return false;
+      // Zero overlap with outer lawns
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      for (const l of lawns) {
+        if (Math.abs(bx - l.x) < hw + l.w * 0.5 + 4 && Math.abs(bz - l.z) < hd + l.d * 0.5 + 4) return false;
+      }
+      // Zero overlap with all outer continuation roads & bridges
+      const rad = Math.hypot(hw, hd) + 3.8;
+      for (const r of roads) {
+        if (pointToSegDistXZ(bx, bz, r.ax, r.az, r.bx, r.bz) < r.w * 0.5 + rad) return false;
+      }
+      // Zero overlap with already placed sibling outer buildings
+      for (const o of buildings) {
+        if (Math.abs(bx - o.x) < hw + o.w * 0.5 + 5.5 && Math.abs(bz - o.z) < hd + o.d * 0.5 + 5.5) return false;
+      }
+      return true;
+    };
+
+    const addCluster = (x0: number, x1: number, z0: number, z1: number, step: number, hMin: number, hMax: number) => {
       for (let x = x0; x <= x1; x += step) {
         for (let z = z0; z <= z1; z += step) {
-          if (x > -312 && x < 310 && z > -224 && z < 220) continue; // Keep core playable CBD clear
-          if (z > 246 && z < 402) continue; // Keep Pearl River & Riverside Parkway clear
-          if (skipPark && x > 312 && x < 478 && z > -158 && z < 142) continue; // Leave Zhujiang Park east green belt open
-          if (rnd() < 0.24) continue;
-          const bx = x + (rnd() - 0.5) * 10;
-          const bz = z + (rnd() - 0.5) * 10;
-          const w = 13 + rnd() * 14;
-          const d = 13 + rnd() * 14;
+          if (rnd() < 0.18) continue;
+          const bx = x + (rnd() - 0.5) * 14;
+          const bz = z + (rnd() - 0.5) * 14;
+          const w = 13 + rnd() * 13;
+          const d = 13 + rnd() * 13;
+          if (!isBuildingClear(bx, bz, w, d)) continue;
           const h = hMin + rnd() * (hMax - hMin);
           buildings.push({x: bx, z: bz, w, h, d, tone: TONES[Math.floor(rnd() * TONES.length)]});
           if (h > 20) {
@@ -218,55 +406,33 @@ function ZhujiangMetropolisContext({
       }
     };
 
-    // Stepped framing urban districts on West, North, East & South-bank Haizhu
-    addCluster(-520, -328, -360, 210, 44, 12, 38);
-    addCluster(324, 520, -360, 210, 44, 14, 42, true);
-    addCluster(-440, 440, -405, -236, 46, 13, 36);
-    addCluster(-480, 480, 408, 560, 48, 12, 34);
-
-    // Extended arterial boulevard strips continuing outward beyond core map borders
-    const roads: Array<{x: number; z: number; w: number; d: number; y: number}> = [
-      // Northbound continuations
-      {x: -278, z: -345, w: 12, d: 280, y: 0.04},
-      {x: -182, z: -345, w: 9, d: 280, y: 0.04},
-      {x: -46, z: -345, w: 12, d: 280, y: 0.04},
-      {x: 92, z: -345, w: 9, d: 280, y: 0.04},
-      {x: 184, z: -345, w: 9, d: 280, y: 0.04},
-      {x: 278, z: -345, w: 10, d: 280, y: 0.04},
-      // Southbound feeders & continuous Linjiang Blvd
-      {x: -278, z: 222, w: 12, d: 44, y: 0.04},
-      {x: -46, z: 222, w: 11, d: 44, y: 0.04},
-      {x: 160, z: 222, w: 12, d: 44, y: 0.04},
-      {x: 278, z: 222, w: 10, d: 44, y: 0.04},
-      {x: 0, z: 214, w: 1060, d: 13, y: 0.05},
-      // West/East continuations
-      {x: -425, z: -126, w: 260, d: 10, y: 0.04},
-      {x: -425, z: -18, w: 260, d: 12, y: 0.04},
-      {x: 425, z: -126, w: 260, d: 10, y: 0.04},
-      {x: 425, z: 12, w: 260, d: 12, y: 0.04},
-      // Distant bridges across Pearl River (广州大桥 & 猎德大桥)
-      {x: -280, z: 323, w: 14, d: 154, y: 3.4},
-      {x: 345, z: 323, w: 15, d: 154, y: 3.6},
-    ];
-
-    // East Zhujiang Park Green Belt + South Linjiang Riverside Parkway lawns & trees
-    const lawns: Array<{x: number; z: number; w: number; d: number; tone: string}> = [
-      {x: 392, z: -10, w: 152, d: 285, tone: '#4b7e51'},
-      {x: 0, z: 242, w: 840, d: 40, tone: '#4f8254'},
-      {x: 160, z: 408, w: 180, d: 44, tone: '#4d7e55'},
-    ];
+    // Stepped framing urban districts on West, North, East & South-bank Haizhu (strictly collision-checked!)
+    addCluster(-520, -315, -380, 200, 38, 13, 38);
+    addCluster(318, 520, -380, 200, 38, 14, 42);
+    addCluster(-480, 480, -400, -218, 38, 13, 36);
+    addCluster(-480, 480, 434, 560, 40, 12, 34);
 
     const trees: Array<{x: number; z: number; s: number; tone: string}> = [];
     const TREE_TONES = ['#366e4d', '#49825a', '#5a9165', '#c89b44'];
-    for (let x = 326; x <= 456; x += 24) {
-      for (let z = -140; z <= 120; z += 24) {
-        if (Math.abs(z - 12) < 12) continue;
-        trees.push({x: x + (rnd() - 0.5) * 9, z: z + (rnd() - 0.5) * 9, s: 1.0 + rnd() * 0.45, tone: TREE_TONES[trees.length % 4]});
+    const isTreeClear = (tx: number, tz: number) => {
+      if (Math.hypot(tx - 160, tz - 456) < 42) return false;
+      for (const r of roads) {
+        if (pointToSegDistXZ(tx, tz, r.ax, r.az, r.bx, r.bz) < r.w * 0.5 + 4.2) return false;
       }
-    }
-    for (let x = -390; x <= 390; x += 26) {
-      if (Math.abs(x + 280) < 14 || Math.abs(x - 345) < 14) continue;
-      trees.push({x: x + (rnd() - 0.5) * 8, z: 242 + (rnd() - 0.5) * 18, s: 0.95 + rnd() * 0.4, tone: TREE_TONES[trees.length % 4]});
+      for (const b of buildings) {
+        if (Math.abs(tx - b.x) < b.w * 0.5 + 4.2 && Math.abs(tz - b.z) < b.d * 0.5 + 4.2) return false;
+      }
+      return true;
+    };
+    for (const l of lawns) {
+      for (let x = l.x - l.w * 0.5 + 7; x <= l.x + l.w * 0.5 - 7; x += 22) {
+        for (let z = l.z - l.d * 0.5 + 6; z <= l.z + l.d * 0.5 - 6; z += 20) {
+          const tx = x + (rnd() - 0.5) * 7;
+          const tz = z + (rnd() - 0.5) * 6;
+          if (!isTreeClear(tx, tz)) continue;
+          trees.push({x: tx, z: tz, s: 0.95 + rnd() * 0.42, tone: TREE_TONES[trees.length % 4]});
+        }
+      }
     }
 
     return {buildings, glows, roads, lawns, trees};
@@ -304,9 +470,9 @@ function ZhujiangMetropolisContext({
 
     if (roadRef.current) {
       layout.roads.forEach((r, i) => {
-        dummy.position.set(r.x, r.y, r.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(r.w, 0.25, r.d);
+        dummy.position.set(r.cx, r.y, r.cz);
+        dummy.rotation.set(0, r.angle, 0);
+        dummy.scale.set(r.w, 0.18, r.len);
         dummy.updateMatrix();
         roadRef.current!.setMatrixAt(i, dummy.matrix);
       });
@@ -316,9 +482,9 @@ function ZhujiangMetropolisContext({
 
     if (lawnRef.current) {
       layout.lawns.forEach((l, i) => {
-        dummy.position.set(l.x, 0.06, l.z);
+        dummy.position.set(l.x, 0.04, l.z);
         dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(l.w, 0.22, l.d);
+        dummy.scale.set(l.w, 0.10, l.d);
         dummy.updateMatrix();
         lawnRef.current!.setMatrixAt(i, dummy.matrix);
         lawnRef.current!.setColorAt(i, color.set(l.tone));
@@ -331,11 +497,13 @@ function ZhujiangMetropolisContext({
     if (trunkRef.current && crownRef.current) {
       layout.trees.forEach((t, i) => {
         dummy.position.set(t.x, 1.4 * t.s, t.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(0.32 * t.s, 2.8 * t.s, 0.32 * t.s);
         dummy.updateMatrix();
         trunkRef.current!.setMatrixAt(i, dummy.matrix);
 
         dummy.position.set(t.x, 3.6 * t.s, t.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(2.4 * t.s, 2.1 * t.s, 2.3 * t.s);
         dummy.updateMatrix();
         crownRef.current!.setMatrixAt(i, dummy.matrix);
@@ -392,8 +560,8 @@ function ZhujiangMetropolisContext({
         <meshStandardMaterial roughness={0.88} metalness={0.02} />
       </instancedMesh>
 
-      {/* Liede Bridge Iconic White Curved Arch (x = 345, z = 323) */}
-      <group position={[345, 3.6, 323]} rotation={[0, Math.PI / 2, 0]}>
+      {/* Liede Bridge Iconic White Curved Arch (x = 395, z = 318) */}
+      <group position={[395, 3.5, 318]} rotation={[0, Math.PI / 2, 0]}>
         <mesh position={[0, 14, 0]}>
           <torusGeometry args={[28, 1.4, 8, 24, Math.PI]} />
           <meshStandardMaterial color="#e8edf0" roughness={0.45} metalness={0.25} />
@@ -401,7 +569,7 @@ function ZhujiangMetropolisContext({
       </group>
 
       {/* Hero South-Bank Landmark: Canton Tower (广州塔) on Huacheng Square Axis */}
-      <group position={[160, 0, 445]}>
+      <group position={[160, 0, 456]}>
         <mesh position={[0, 2.2, 0]}>
           <cylinderGeometry args={[18, 22, 4.4, 16]} />
           <meshStandardMaterial color="#aba89c" roughness={0.8} />

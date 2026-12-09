@@ -1,7 +1,7 @@
-import { edges, names, nodes, NETWORK_VERSION, type Point } from './network';
+import { organicNetworkSnapshot, type Point } from './network';
 
 export const CORRIDOR_NETWORK_VERSION = 'organic-corridor-v1';
-const geometryByRoad = new Map(edges.map(edge => [edge.key, edge]));
+const geometryByRoad = organicNetworkSnapshot.edgeMap;
 const corridorLinks = [[10, 11], [11, 12], [12, 13], [13, 14], [6, 11], [11, 16], [7, 12], [12, 17], [8, 13], [13, 18]];
 
 type CorridorNode = Point & { id: number; name: string };
@@ -10,7 +10,7 @@ type CorridorTurn = { incoming: string; outgoing: string };
 export type CorridorNetworkData = {
   id: 'cityverse-corridor';
   version: typeof CORRIDOR_NETWORK_VERSION;
-  baseVersion: typeof NETWORK_VERSION;
+  baseVersion: typeof organicNetworkSnapshot.version;
   units: 'm';
   nodes: CorridorNode[];
   edges: CorridorEdge[];
@@ -18,14 +18,15 @@ export type CorridorNetworkData = {
 };
 
 export function createCorridorNetwork(): CorridorNetworkData {
+  const { nodes: orgNodes, names: orgNames, version: orgVersion } = organicNetworkSnapshot;
   const selected = new Set(corridorLinks.flat());
   const corridorEdges = corridorLinks.flatMap(([a, b]) => [[a, b], [b, a]].map(([from, to]): CorridorEdge => {
     const key = `${from}-${to}`;
     return { id: key, from, to, length: geometryByRoad.get(key)!.length, speed: 10,
-      line: [{ x: nodes[from].x, z: nodes[from].z }, { x: nodes[to].x, z: nodes[to].z }] };
+      line: [{ x: orgNodes[from].x, z: orgNodes[from].z }, { x: orgNodes[to].x, z: orgNodes[to].z }] };
   }));
-  return { id: 'cityverse-corridor', version: CORRIDOR_NETWORK_VERSION, baseVersion: NETWORK_VERSION, units: 'm',
-    nodes: nodes.filter(node => selected.has(node.id)).map(node => ({ ...node, name: names[node.id] })),
+  return { id: 'cityverse-corridor', version: CORRIDOR_NETWORK_VERSION, baseVersion: orgVersion, units: 'm',
+    nodes: orgNodes.filter(node => selected.has(node.id)).map(node => ({ ...node, name: orgNames[node.id] })),
     edges: corridorEdges,
     turns: corridorEdges.flatMap(incoming => corridorEdges.filter(outgoing =>
       incoming.to === outgoing.from && incoming.from !== outgoing.to).map(outgoing => ({ incoming: incoming.id, outgoing: outgoing.id }))),
@@ -52,10 +53,11 @@ function list(input: unknown, field: string, maximum: number): unknown[] {
 }
 
 export function loadCorridorNetwork(input: unknown) {
+  const { nodes: orgNodes, version: orgVersion } = organicNetworkSnapshot;
   const raw = record(input, 'root');
   if (raw.id !== 'cityverse-corridor') fail('id', '未知的走廊');
   if (raw.version !== CORRIDOR_NETWORK_VERSION) fail('version', '不支持的走廊版本');
-  if (raw.baseVersion !== NETWORK_VERSION) fail('baseVersion', '基础几何版本不一致');
+  if (raw.baseVersion !== orgVersion) fail('baseVersion', '基础几何版本不一致');
   if (raw.units !== 'm') fail('units', '坐标和道路长度须以米计');
 
   const nodeById = new Map<number, CorridorNode>();
@@ -63,7 +65,7 @@ export function loadCorridorNetwork(input: unknown) {
     const field = `nodes[${index}]`;
     const node = record(value, field);
     if (typeof node.id !== 'number' || !knownNodes.has(node.id) || nodeById.has(node.id)) fail(`${field}.id`, '须为走廊内唯一节点');
-    const geometry = nodes[node.id];
+    const geometry = orgNodes[node.id];
     if (node.x !== geometry.x || node.z !== geometry.z) fail(field, '坐标与基础几何不一致');
     if (typeof node.name !== 'string' || !node.name.trim()) fail(`${field}.name`, '须填写节点名');
     nodeById.set(node.id, { ...geometry, name: node.name });
@@ -108,7 +110,7 @@ export function loadCorridorNetwork(input: unknown) {
     turns.set(key, { incoming: incoming.id, outgoing: next.id });
   });
 
-  const data: CorridorNetworkData = { id: 'cityverse-corridor', version: CORRIDOR_NETWORK_VERSION, baseVersion: NETWORK_VERSION,
+  const data: CorridorNetworkData = { id: 'cityverse-corridor', version: CORRIDOR_NETWORK_VERSION, baseVersion: orgVersion,
     units: 'm', nodes: [...nodeById.values()], edges: [...edgeById.values()], turns: [...turns.values()] };
   return {
     data,

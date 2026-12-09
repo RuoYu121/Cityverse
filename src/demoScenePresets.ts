@@ -102,7 +102,8 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
 }
 
 export function openLabSection(target:string){
-  useCity.setState({labOpen:true});
+  const id=target.replace(/^details#/,'');
+  useCity.setState(s=>({labOpen:true,labTarget:id,labTargetNonce:s.labTargetNonce+1}));
   const tryScroll=(attempts:number)=>{
     const el=document.querySelector<HTMLElement>(target);
     if(el){

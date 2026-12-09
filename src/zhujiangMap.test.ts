@@ -1,10 +1,12 @@
 import {afterAll, describe, expect, it} from 'vitest';
 import {getCityScene} from './cityModels';
+import {createCorridorPilot, runCorridorPilot} from './corridorPilot';
 import {applySimScene} from './demoScenePresets';
 import {pointInPolygon, segmentDistance, segmentsCross} from './geometry';
 import {zhujiangDefinition} from './maps/zhujiangNetwork';
 import {
   activeClosureCorridorRoads,
+  activeMapId,
   astar,
   edges,
   junctionRadii,
@@ -112,18 +114,29 @@ describe('Guangzhou Zhujiang New Town CBD map', () => {
     }
   });
 
-  it('runs traffic simulation over Zhujiang CBD with demand conservation and preserves organic island intact', () => {
+  it('runs dense traffic simulation over Zhujiang CBD with demand conservation and preserves organic island intact', () => {
     setActiveNetwork('zhujiang');
     const sim = new Simulation('normal', 'adaptive', 2026, 'dynamic');
     for (let i = 0; i < 300; i++) sim.step(0.1);
     const m = sim.metrics();
     expect(m.generated).toBe(m.completed + m.count + m.pending);
-    expect(m.count).toBeGreaterThan(0);
+    expect(m.count).toBeGreaterThan(45);
 
     setActiveNetwork('organic');
     expect(NETWORK_VERSION).toBe('organic-v1');
     expect(nodes).toHaveLength(49);
     expect(edges).toHaveLength(162);
+  });
+
+  it('keeps standard 3-junction corridor pilot working even when Zhujiang map is active', () => {
+    setActiveNetwork('zhujiang');
+    const pilot = createCorridorPilot(2026);
+    expect(pilot.network.version).toBe('organic-corridor-v1');
+    expect(pilot.demand.departures).toHaveLength(60);
+    const res = runCorridorPilot(pilot);
+    expect(res.runs.A.frames.length).toBeGreaterThan(200);
+    expect(res.runs.B.frames.length).toBeGreaterThan(200);
+    expect(activeMapId).toBe('zhujiang');
   });
 
   it('closes multi-road CBD corridor cleanly in closure preset while keeping all 82 Zhujiang nodes connected', () => {

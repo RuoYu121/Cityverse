@@ -1,6 +1,6 @@
 import {computeParcels, type Surface} from '../cityLayout';
 import type {Kind, Part} from '../cityModels';
-import {centroid, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
+import {centroid, insetPolygon, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
 import type {Point} from '../network';
 import {
   HUACHENG_LAWNS_WORLD,
@@ -418,10 +418,35 @@ export function buildZhujiangScene(): CitySceneData {
   }
 
   // 2. Sculpted Non-Rectangular 花城广场 Lawns, Pools, Fountains, Boardwalks & Canopies
+  const LAWN_TONES = ['#5e8f5f', '#659462', '#5b8a5e', '#699765'];
+  const SHRUB_TONES = ['#477b4d', '#588c58', '#6e9b63', '#d4885a', '#d46a82'];
   for (let i = 0; i < HUACHENG_LAWNS_WORLD.length; i++) {
     const lawn = HUACHENG_LAWNS_WORLD[i];
-    // Strictly layered above promenade paving (0.52) and completely clear of roads
-    citySurfaces.push({points: lawn, top: 0.62, depth: 0.12, color: '#538a56', kind: 'grass'});
+    // Strictly layered +0.05m above promenade paving (0.52) with softened botanical color & stone coping
+    citySurfaces.push({points: lawn, top: 0.57, depth: 0.11, color: LAWN_TONES[i % LAWN_TONES.length], kind: 'grass'});
+    const lc = centroid(lawn);
+    for (let eIdx = 0; eIdx < lawn.length; eIdx++) {
+      const a = lawn[eIdx];
+      const b = lawn[(eIdx + 1) % lawn.length];
+      line(a, b, 0.44, 0.075, 0.545, '#c7bfa9');
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const steps = Math.max(1, Math.floor(segLen / 6.2));
+      for (let s = 0; s < steps; s++) {
+        const u = (s + 0.5) / steps;
+        const bx = a.x + (b.x - a.x) * u;
+        const bz = a.z + (b.z - a.z) * u;
+        const toCenterX = lc.x - bx;
+        const toCenterZ = lc.z - bz;
+        const cl = Math.hypot(toCenterX, toCenterZ) || 1;
+        const px = bx + (toCenterX / cl) * 0.9;
+        const pz = bz + (toCenterZ / cl) * 0.9;
+        if (!roadClear({x: px, z: pz}, 2.1) || HUACHENG_POOLS_WORLD.some(pl => pointInPolygon({x: px, z: pz}, pl))) continue;
+        const sSeed = Math.abs(Math.round(px * 3 + pz * 7 + eIdx + s));
+        const isBloom = sSeed % 9 === 0;
+        const col = isBloom ? SHRUB_TONES[3 + (sSeed % 2)] : SHRUB_TONES[sSeed % 3];
+        add('treeCrown', px, 0.76, pz, 1.35 + (sSeed % 3) * 0.18, 0.58 + (sSeed % 2) * 0.15, 1.2 + (sSeed % 3) * 0.15, col, sSeed * 0.7);
+      }
+    }
     const minX = Math.min(...lawn.map(p => p.x));
     const maxX = Math.max(...lawn.map(p => p.x));
     const minZ = Math.min(...lawn.map(p => p.z));
@@ -463,12 +488,12 @@ export function buildZhujiangScene(): CitySceneData {
 
   for (let idx = 0; idx < HUACHENG_POOLS_WORLD.length; idx++) {
     const pool = HUACHENG_POOLS_WORLD[idx];
-    // Strictly +0.10m above lawns (0.62) -> zero Z-fighting
-    citySurfaces.push({points: pool, top: 0.72, depth: 0.14, color: '#1e7b94', kind: 'water'});
+    // Strictly +0.10m above lawns (0.57) -> zero Z-fighting
+    citySurfaces.push({points: pool, top: 0.67, depth: 0.14, color: '#1e7b94', kind: 'water'});
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i];
       const b = pool[(i + 1) % pool.length];
-      line(a, b, 1.0, 0.2, 0.74, '#e0d9c9');
+      line(a, b, 1.0, 0.2, 0.69, '#e0d9c9');
       if (i % 2 === 0) {
         const mx = (a.x + b.x) / 2;
         const mz = (a.z + b.z) / 2;
@@ -479,13 +504,13 @@ export function buildZhujiangScene(): CitySceneData {
     const cz = (pool[0].z + pool[2].z) / 2;
     const pw = Math.hypot(pool[1].x - pool[0].x, pool[1].z - pool[0].z);
     const pd = Math.hypot(pool[2].x - pool[1].x, pool[2].z - pool[1].z);
-    glowCool(cx, 0.74, cz, Math.max(1.6, pw * 0.45), 0.05, Math.max(2.0, pd * 0.65), '#7cf0f6');
+    glowCool(cx, 0.69, cz, Math.max(1.6, pw * 0.45), 0.05, Math.max(2.0, pd * 0.65), '#7cf0f6');
     fountainCluster(cx, cz, idx === 2 ? 1.15 : 0.88);
     // Warm timber viewing bridge & side rails across the grand pools
     if (idx === 1 || idx === 2) {
-      box(cx, 0.9, cz + pd * 0.24, Math.min(18, pw + 3.8), 0.22, 3.2, C.wood);
-      box(cx, 1.24, cz + pd * 0.24 - 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
-      box(cx, 1.24, cz + pd * 0.24 + 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
+      box(cx, 0.85, cz + pd * 0.24, Math.min(18, pw + 3.8), 0.22, 3.2, C.wood);
+      box(cx, 1.19, cz + pd * 0.24 - 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
+      box(cx, 1.19, cz + pd * 0.24 + 1.45, Math.min(18, pw + 3.8), 0.12, 0.12, C.steel);
     }
   }
 
@@ -522,35 +547,52 @@ export function buildZhujiangScene(): CitySceneData {
     const isHuachengPark = p.center.x > 110 && p.center.x < 225 && polygonArea(p.points) > 3600;
     const isTianheSchoolNorth = p.center.x > -155 && p.center.x < -5 && p.center.z > -185 && p.center.z < -130;
 
-    if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.44, depth: 0.34, color: '#b5b8a6', kind: 'paving'});
+    if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.44, depth: 0.34, color: '#bcb9a8', kind: 'paving'});
     if (p.interior.length) {
       citySurfaces.push({
         points: p.interior,
         top: isHuachengPark || isTianheSchoolNorth ? 0.52 : 0.56,
         depth: 0.12,
-        color: isHuachengPark ? '#d2cbb9' : isTianheSchoolNorth ? '#cbc4b2' : '#8b9b92',
+        color: isHuachengPark ? '#d2cbb9' : isTianheSchoolNorth ? '#cbc4b2' : '#b2b1a3',
         kind: 'paving',
       });
     }
     if (isHuachengPark) continue;
 
-    const placeModelInSite = (site: FittedSite, builder: () => void) => {
-      const scale = Math.min(1.22, site.width / 30, site.depth / 30);
-      if (scale < 0.3) return;
-      const wSide = Math.min(site.width, site.depth) * 0.92;
+    const placeModelInSite = (site: FittedSite, builder: () => void): boolean => {
+      const baseScale = Math.min(1.22, site.width / 30, site.depth / 30);
+      if (baseScale < 0.24) return false;
       const c = Math.cos(site.angle);
       const s = Math.sin(site.angle);
-      const corners = [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([dx, dz]) => ({
-        x: site.x + ((dx * c - dz * s) * wSide) / 2,
-        z: site.z + ((dx * s + dz * c) * wSide) / 2,
-      }));
-      if (!isFootprintClear(corners, 7.9)) return;
+      let chosenCorners: Point[] | null = null;
+      let chosenFactor = 0.92;
+      for (const factor of [0.92, 0.78, 0.64]) {
+        const wSide = Math.min(site.width, site.depth) * factor;
+        const corners = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([dx, dz]) => ({
+          x: site.x + ((dx * c - dz * s) * wSide) / 2,
+          z: site.z + ((dx * s + dz * c) * wSide) / 2,
+        }));
+        if (
+          isFootprintClear(corners, 7.9) &&
+          !buildingFootprints.some(
+            fp =>
+              corners.some(pt => pointInPolygon(pt, fp.points)) ||
+              fp.points.some(pt => pointInPolygon(pt, corners)),
+          )
+        ) {
+          chosenCorners = corners;
+          chosenFactor = factor;
+          break;
+        }
+      }
+      if (!chosenCorners) return false;
 
+      const scale = Math.max(0.24, baseScale * (chosenFactor / 0.92));
       const starts = Object.fromEntries(
         Object.entries(districtModels).map(([k, arr]) => [k, arr.length]),
       ) as Record<Kind, number>;
@@ -566,12 +608,14 @@ export function buildZhujiangScene(): CitySceneData {
           part.yaw = -site.angle + (part.ry ?? 0);
         }
       }
-      if (Math.min(site.width, site.depth) >= 10) buildingFootprints.push({parcelId: p.id, points: corners});
+      if (Math.min(site.width, site.depth) * chosenFactor >= 8.5) buildingFootprints.push({parcelId: p.id, points: chosenCorners});
+      return true;
     };
 
     const {x: cx, z: cz} = p.center;
+    let hasPrimary = false;
     if (p.site) {
-      placeModelInSite(p.site, () => {
+      hasPrimary = placeModelInSite(p.site, () => {
         if (cx > 45 && cx < 130 && cz > 86 && cz < 135) {
           ifcWestTower(0, 0);
         } else if (cx > 205 && cz > 40 && cz < 130) {
@@ -617,6 +661,59 @@ export function buildZhujiangScene(): CitySceneData {
           }
         }
       });
+
+      // Populate elongated wide parcels with secondary annex towers / commercial pavilions so large blocks have no empty wings
+      const longSide = Math.max(p.site.width, p.site.depth);
+      const shortSide = Math.min(p.site.width, p.site.depth);
+      if (hasPrimary && longSide > shortSide * 1.48 && shortSide >= 14) {
+        const horiz = p.site.width >= p.site.depth;
+        const offsetMag = longSide * 0.34;
+        const c = Math.cos(p.site.angle);
+        const s = Math.sin(p.site.angle);
+        const subSize = Math.min(shortSide * 0.85, 22);
+        for (const dir of [-1, 1]) {
+          const lx = horiz ? dir * offsetMag : 0;
+          const lz = horiz ? 0 : dir * offsetMag;
+          const annexSite: FittedSite = {
+            x: p.site.x + lx * c - lz * s,
+            z: p.site.z + lx * s + lz * c,
+            angle: p.site.angle,
+            width: subSize,
+            depth: subSize,
+            corners: [],
+          };
+          placeModelInSite(annexSite, () => {
+            podium(0, 0, 22, 20, 3.4);
+            cbdTower(0, 0, 12.5, 12.5, 18 + ((p.id + (dir > 0 ? 7 : 3)) % 16), 4.0, dir > 0 ? 'chamfer' : 'fluted', '#407c8e');
+          });
+        }
+      }
+    }
+
+    // Fallback pocket park + glass metro entrance pavilion for any irregular/small parcel with no primary building
+    if (!hasPrimary && p.interior.length >= 3) {
+      const pad = insetPolygon(p.interior, 1.8);
+      if (
+        pad.length >= 3 &&
+        polygonArea(pad) > 40 &&
+        pad.every((v, idx) =>
+          netEdges.every(e => segmentDistance(v, pad[(idx + 1) % pad.length], netNodes[e.from], netNodes[e.to]) > 5.05),
+        ) &&
+        netEdges.every(
+          e =>
+            !pointInPolygon(
+              {x: (netNodes[e.from].x + netNodes[e.to].x) / 2, z: (netNodes[e.from].z + netNodes[e.to].z) / 2},
+              pad,
+            ),
+        )
+      ) {
+        citySurfaces.push({points: pad, top: 0.61, depth: 0.09, color: '#61935f', kind: 'grass'});
+      }
+      if (roadClear(p.center, 3.3)) {
+        stone(cx, 0.84, cz, 8.4, 0.42, 8.4, C.champagne, 0.25);
+        crystal(cx, 2.2, cz, 5.8, 2.6, 5.4, '#83d7e8', 0.25);
+        glow(cx, 1.28, cz, 4.2, 0.28, 4.2, '#ffdba0', 0.25);
+      }
     }
 
     if (p.interior.length) {
@@ -624,22 +721,39 @@ export function buildZhujiangScene(): CitySceneData {
       const maxX = Math.max(...p.interior.map(v => v.x));
       const minZ = Math.min(...p.interior.map(v => v.z));
       const maxZ = Math.max(...p.interior.map(v => v.z));
-      for (let x = minX + 5; x < maxX - 4; x += 12) {
-        for (let z = minZ + 5; z < maxZ - 4; z += 12) {
+      const parcelPrints = buildingFootprints.filter(f => f.parcelId === p.id);
+      let cellIdx = 0;
+      for (let x = minX + 4; x < maxX - 3; x += 8.2) {
+        for (let z = minZ + 4; z < maxZ - 3; z += 8.2) {
+          cellIdx++;
           const pt = {x, z};
-          const fp = buildingFootprints.find(f => f.parcelId === p.id);
           if (
-            (Math.round(x + z) + p.id) % 3 !== 0 ||
+            (Math.round(x * 0.5 + z * 0.7) + p.id) % 3 === 0 ||
             !pointInPolygon(pt, p.interior) ||
             !roadClear(pt, 2.0) ||
-            (fp &&
-              (pointInPolygon(pt, fp.points) ||
-                fp.points.some((v, idx) => segmentDistance(pt, pt, v, fp.points[(idx + 1) % 4]) < 3.2)))
+            parcelPrints.some(
+              fp =>
+                pointInPolygon(pt, fp.points) ||
+                fp.points.some((v, idx) => segmentDistance(pt, pt, v, fp.points[(idx + 1) % 4]) < 2.9),
+            )
           ) {
             continue;
           }
-          planter(x, z, 2.6, 2.6);
-          tree(x, z, 0.78, p.id + Math.round(x));
+          const nearBuilding = parcelPrints.some(fp =>
+            fp.points.some((v, idx) => segmentDistance(pt, pt, v, fp.points[(idx + 1) % 4]) < 6.4),
+          );
+          if (!nearBuilding && !hasPrimary && cellIdx % 7 === 0 && roadClear(pt, 3.8)) {
+            pergola(x, z, 5.0, 4.2, (cellIdx % 2) * 0.3);
+            bench(x, z, (cellIdx % 2) * 0.3);
+          } else if (cellIdx % 5 === 0) {
+            flowerBed(x, z, 3.2, 2.0, (cellIdx % 3) * 0.4, cellIdx % 10 === 0 ? '#d95d7a' : '#e4a644');
+          } else if (cellIdx % 4 === 0) {
+            bench(x, z, (cellIdx % 2) * (Math.PI / 2));
+            bollard(x + 1.5, z + 0.9);
+          } else {
+            planter(x, z, 2.5, 2.5);
+            tree(x, z, 0.78 + (cellIdx % 3) * 0.08, p.id + Math.round(x) + cellIdx);
+          }
         }
       }
     }

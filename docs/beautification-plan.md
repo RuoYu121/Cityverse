@@ -243,3 +243,13 @@
 - [x] **车顶半透明微浮标非线性进出场 (`src/City.tsx` / `src/style.css`)**：将 `.hud-vehicle-chip` 拆分为外层 3D 实时投影定位容器与内层 `.hud-vehicle-chip-inner`，通过 `@keyframes vehicleChipIn`（`0.38s` 弹性过冲曲线）与 `.is-closing` `@keyframes vehicleChipOut`（`0.26s` 加速收起曲线）实现丝滑进出场且全程跟随车顶上方
 - [x] **点击别处智能关闭（含防拖拽误触） (`src/City.tsx`)**：在 `stageRef` 记录 `pointerDown` 坐标并在 `<Canvas onPointerMissed>`、`RoadHitTargets` 与 `JunctionMarkers` 中区分拖拽（`> 6px`）与有效点击——拖拽旋转视角保留选中车辆，点击路面、公园、建筑、水系或天空即刻平滑关闭车辆浮标与轨迹
 - [x] **Git 阶段保存**：提交 Phase 8.4 快照并同步至 `10.40.12.22`
+
+### Phase 8.5：走廊试点恢复与自动运行、CBD 车流加密、外围零穿模道路衔接、空地填充、柔化公园边界与半透明实线轨迹（已完成）
+- [x] **修复 `🔬 走廊试点` / `📈 回堵预测` 在珠江新城下崩溃与空白 (`src/network.ts` / `networkImport.ts` / `corridorPilot.ts` / `corridorForecastRun.ts` / `pairedSceneReplay.ts` / `store.ts` / `demoScenePresets.ts` / `CorridorPilotPanel.tsx` / `CorridorForecastPanel.tsx` / `App.tsx`)**：导出不可变 `organicNetworkSnapshot` 与 `withOrganicNetwork()` 彻底解耦 `organic-corridor-v1` 与全局当前地图状态；新增 `labTarget`/`labTargetNonce` 状态并在展开/点击 `🔬 走廊试点` 与 `📈 回堵预测` 时自动触发后台仿真展示（兼容 React StrictMode 双挂载），同时为 `<ResearchLab>` 补充错误边界保护
+- [x] **加密珠江新城 CBD 车流密度与实例化池 (`src/simulation.ts` / `src/City.tsx`)**：仅对 `zhujiang` 缩短发车基准间隔（日常 `0.26s` / 高峰 `0.12s`）并提升在途上限（`inFlightCap = 460`、`maxCars = 520`），`City.tsx` `Traffic` 同步扩容至 `640` 车、`2560` 车轮、`1280` 灯光；`organic` 逻辑保持 100% 不变
+- [x] **外围道路精准衔接与全面防穿模 (`src/Ocean.tsx`)**：`ZhujiangMetropolisContext` 直接读取 `zhujiangDefinition` 边界路口坐标与切线方向外延道路、按道路中心线与桥梁精准切分绿带，并在生成外围建筑与树木前对所有外延道路、桥梁、绿带、广州塔广场及相邻建筑做严格碰撞净距校验，消除穿模与错位
+- [x] **内部空置地块精细填充 (`src/maps/zhujiangModels.ts`)**：提升默认商业地块暖石材基底（`#b2b1a3`），为斜切窄小地块增加多级安全缩尺与双翼副楼排布，并为无法落楼的零碎空地自动铺设口袋公园草坪、玻璃地铁出入口亭、花坛、木棚架、长椅与林荫乔木（严格保持 `buildingFootprints > 7.8m` 净距）
+- [x] **柔化公园绿地与灰白铺装交界 (`src/proceduralTextures.ts` / `src/City.tsx` / `src/maps/zhujiangModels.ts`)**：新增 `createGrassTexture()` 草坪微肌理与 `createPaverTexture()` 花岗岩砖缝贴图；`SurfaceBatch` 基于世界 XZ 坐标平铺 UV，为 `grass` 添加柔和倒角坡面（`bevelSize = 0.28m`）并混入苔石渐变色，花城广场绿地适当降至 `0.57m`、镶嵌砂岩压顶石缘并沿边界有机点缀低矮花灌木
+- [x] **半透明贴地实线车辆轨迹 (`src/City.tsx`)**：彻底移除 `GrowingGpuRibbon` 上的 4 颗流光球点（`beadRef`），加宽并贴合路面（`halfWidth = 1.65m, y = 0.285m`）配合 `polygonOffset` 渲染平滑柔边的半透明青色实线光带，保留 `easeOutExpo` 非线性前向生长与点击空白平滑淡出
+- [x] **新增单测并全量通过构建/回归/浏览器验收 (`src/zhujiangMap.test.ts`)**：验证在 `zhujiang` 激活状态下走廊试点与高密车流运行正常，`npm test` 全部 **16 文件 138 项通过**，浏览器实景截图检查 0 报错
+- [x] **Git 阶段保存**：提交 Phase 8.5 快照并同步至 `10.40.12.22`

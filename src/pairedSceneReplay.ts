@@ -1,7 +1,7 @@
 import {demandPreset, type DemandSchedule} from './demandSchedule';
 import {junctionDiagnostics} from './junctionDiagnostics';
 import {boundaryHold, multiDemand, multiScenarios} from './multiJunctionResearch';
-import {edges, NETWORK_VERSION} from './network';
+import {organicNetworkSnapshot, withOrganicNetwork} from './network';
 import {createReplay, type ReplaySettings} from './scenarioConfig';
 import {carPose, type AdmissionAttempt, type Metrics, type Mode, type Routing, type Simulation} from './simulation';
 
@@ -33,7 +33,7 @@ export type ReplayFrame = {
 type ReplayConfig = {
   preset: ReplayPreset;
   seed: number;
-  networkVersion: typeof NETWORK_VERSION;
+  networkVersion: typeof organicNetworkSnapshot.version;
   step: number;
   sampleSeconds: number;
   duration: number;
@@ -57,7 +57,7 @@ const SAMPLE_SECONDS = 1;
 export const replayJunctions = [6, 7, 11, 12, 13] as const;
 export const replayRoad = '12-13';
 const sides = ['A', 'B'] as const;
-const recoveryRoads = edges.filter(edge=>edge.to===12 || edge.to===13).map(edge=>edge.key);
+const recoveryRoads = organicNetworkSnapshot.edges.filter(edge=>edge.to===12 || edge.to===13).map(edge=>edge.key);
 const RECOVERY_SAMPLES = 5;
 
 export function createReplayRequest(preset: ReplayPreset, seed: number): ReplayRequest {
@@ -90,7 +90,7 @@ function replayConfig(request: ReplayRequest): ReplayConfig {
   }
 
   return {
-    preset, seed, networkVersion:NETWORK_VERSION, step:REPLAY_STEP, sampleSeconds:SAMPLE_SECONDS,
+    preset, seed, networkVersion:organicNetworkSnapshot.version, step:REPLAY_STEP, sampleSeconds:SAMPLE_SECONDS,
     duration, timeline, demand, settings, policies,
     recoveryRule:{roads:recoveryRoads, stableSamples:RECOVERY_SAMPLES},
   };
@@ -135,23 +135,25 @@ function recoveryTime(frames: ReplayFrame[], config: ReplayConfig) {
 }
 
 export function runScenarioReplay(request: ReplayRequest, onProgress?: (done:number, total:number) => void): ReplayResult {
-  const config = replayConfig(request);
-  const {duration, preset, seed, settings, policies, demand} = config;
-  const cases = sides.map((side, index) => {
-    const policy = policies[side];
-    const sim = createReplay({...settings, demandSchedule:demand, turnFairness:policy.turnFairness}, seed, policy.mode, policy.routing);
-    const id = [preset, seed, side, policy.mode, policy.routing, policy.turnFairness ? 'fair' : 'base'].join('-');
-    const frames: ReplayFrame[] = [];
-    const steps = Math.round(duration / REPLAY_STEP);
-    const interval = Math.round(SAMPLE_SECONDS / REPLAY_STEP);
+  return withOrganicNetwork(() => {
+    const config = replayConfig(request);
+    const {duration, preset, seed, settings, policies, demand} = config;
+    const cases = sides.map((side, index) => {
+      const policy = policies[side];
+      const sim = createReplay({...settings, demandSchedule:demand, turnFairness:policy.turnFairness}, seed, policy.mode, policy.routing);
+      const id = [preset, seed, side, policy.mode, policy.routing, policy.turnFairness ? 'fair' : 'base'].join('-');
+      const frames: ReplayFrame[] = [];
+      const steps = Math.round(duration / REPLAY_STEP);
+      const interval = Math.round(SAMPLE_SECONDS / REPLAY_STEP);
 
-    for (let step=0;step<=steps;step++) {
-      const holding = preset==='spillback' && boundaryHold(sim, preset);
-      if (step % interval === 0) frames.push(sampleReplayFrame(sim, step / interval, replayJunctions, holding ? replayRoad : undefined));
-      if (step % (interval * 10) === 0) onProgress?.(duration * index + step / interval, duration * sides.length);
-      if (step<steps) sim.step(REPLAY_STEP);
-    }
-    return {id, frames, recovery:recoveryTime(frames,config)};
+      for (let step=0;step<=steps;step++) {
+        const holding = preset==='spillback' && boundaryHold(sim, preset);
+        if (step % interval === 0) frames.push(sampleReplayFrame(sim, step / interval, replayJunctions, holding ? replayRoad : undefined));
+        if (step % (interval * 10) === 0) onProgress?.(duration * index + step / interval, duration * sides.length);
+        if (step<steps) sim.step(REPLAY_STEP);
+      }
+      return {id, frames, recovery:recoveryTime(frames,config)};
+    });
+    return {schema:'cityverse-paired-replay-v1', config, runs:{A:cases[0], B:cases[1]}};
   });
-  return {schema:'cityverse-paired-replay-v1', config, runs:{A:cases[0], B:cases[1]}};
 }

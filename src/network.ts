@@ -131,6 +131,26 @@ export function setActiveNetwork(mapId:MapId){
 // Initialize default organic-v1 network immediately so module load & Vitest stay deterministic.
 setActiveNetwork('organic');
 
+export const organicNetworkSnapshot = Object.freeze({
+  version: NETWORK_VERSION,
+  nodes: nodes.map(n => ({...n})),
+  names: [...names],
+  edges: edges.map(e => ({...e})),
+  edgeMap: new Map(edges.map(e => [e.key, {...e}])),
+  laneGeometry: new Map(edges.map(e => [e.key, laneGeometryByKey.get(e.key)!])),
+});
+
+export function withOrganicNetwork<T>(fn: () => T): T {
+  if (activeMapId === 'organic') return fn();
+  const prev = activeMapId;
+  setActiveNetwork('organic');
+  try {
+    return fn();
+  } finally {
+    setActiveNetwork(prev);
+  }
+}
+
 export function road(from:number,to:number){const e=roadMap.get(from+'-'+to);if(!e)throw new Error('不存在的道路 '+from+'-'+to);return e;}
 export function roadMovementAt(from:number,node:number,to?:number){
  if(to===undefined)return 'straight';

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createCorridorPilot, validateCorridorPilot, type CorridorPilotResult } from './corridorPilot';
 import type { CorridorNetworkData } from './networkImport';
 import type { ReplayFrame } from './pairedSceneReplay';
+import { useCity } from './store';
 
 type Side = 'A' | 'B';
 type WorkerMessage = { type: 'progress'; done: number; total: number }
@@ -77,7 +78,17 @@ export default function CorridorPilotPanel() {
   const [node, setNode] = useState(12);
   const [runId, setRunId] = useState('');
   const worker = useRef<Worker | null>(null);
-  useEffect(() => () => worker.current?.terminate(), []);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const autoRanRef = useRef(false);
+  const labTarget = useCity(s => s.labTarget);
+  const labTargetNonce = useCity(s => s.labTargetNonce);
+  useEffect(() => () => {
+    if (worker.current) {
+      worker.current.terminate();
+      worker.current = null;
+      autoRanRef.current = false;
+    }
+  }, []);
   function stop() {
     worker.current?.terminate();
     worker.current = null;
@@ -137,9 +148,28 @@ export default function CorridorPilotPanel() {
       setError(error instanceof Error ? error.message : '无法启动走廊计算');
     }
   }
+  useEffect(() => {
+    if (labTarget !== 'corridor-pilot' || labTargetNonce === 0) return;
+    if (detailsRef.current) detailsRef.current.open = true;
+    if (!result && !worker.current && !autoRanRef.current) {
+      autoRanRef.current = true;
+      run();
+    }
+  }, [labTarget, labTargetNonce]);
+
   const frame = result?.runs[side].frames[time];
   const selectedJunction = frame?.junctions[node];
-  return <details id="corridor-pilot" className="corridor-pilot experiment-panel">
+  return <details
+    id="corridor-pilot"
+    ref={detailsRef}
+    className="corridor-pilot experiment-panel"
+    onToggle={e => {
+      if (e.currentTarget.open && !result && !busy && !autoRanRef.current) {
+        autoRanRef.current = true;
+        run();
+      }
+    }}
+  >
     <summary>三路口走廊</summary>
     <div className="replay-actions">
       <button onClick={run} disabled={busy || loading}>运行走廊案例</button>
@@ -154,7 +184,7 @@ export default function CorridorPilotPanel() {
           setResult(null);
         }}><option value="fixed">固定配时</option><option value="pressure-v1">压力评分（研究）</option></select></label>
     </div>
-    <p className="hint">合成试点 · {input.network.version} · 种子 {input.seed} · {input.demand.departures.length} 次出发</p>
+    <p className="hint">合成试点 · 标准三路口基准走廊 {input.network.version}（独立于当前三维城市场景） · 种子 {input.seed} · {input.demand.departures.length} 次出发</p>
     {status && <p role="status">{status}</p>}
     {error && <p className="event-error" role="alert">{error}</p>}
     {result && frame && <div className="corridor-results">

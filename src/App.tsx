@@ -257,10 +257,21 @@ function Settings({clearRoute}: {clearRoute: () => void}) {
 function ResearchDisclosure() {
   const open = useCity(s => s.labOpen);
   const [loaded, setLoaded] = useState(false);
+  const [labFailed, setLabFailed] = useState(false);
+  const [labRetry, setLabRetry] = useState(0);
   useEffect(() => { if (open) setLoaded(true); }, [open]);
   return <details className="lab-disclosure" open={open} onToggle={e=>{const next=e.currentTarget.open;if(next!==useCity.getState().labOpen)useCity.setState({labOpen:next});}}>
     <summary><span><span className="eyebrow">RESEARCH LAB</span><strong>算法实验</strong><small>比较控制策略与动态路线的效果</small></span><b>展开 ↗</b></summary>
-    {loaded && <Suspense fallback={<p className="hint" role="status">正在加载算法实验…</p>}><ResearchLab/></Suspense>}
+    {loaded && (labFailed ? (
+      <div className="empty">
+        <p className="event-error" role="alert">算法实验面板加载失败，请重试。</p>
+        <button onClick={() => { setLabFailed(false); setLabRetry(n => n + 1); }}>↻ 重新加载实验面板</button>
+      </div>
+    ) : (
+      <SceneBoundary key={`lab-${labRetry}`} onFailure={() => setLabFailed(true)} fallback={<p className="event-error" role="alert">算法实验面板发生异常。</p>}>
+        <Suspense fallback={<p className="hint" role="status">正在加载算法实验…</p>}><ResearchLab/></Suspense>
+      </SceneBoundary>
+    ))}
   </details>;
 }
 

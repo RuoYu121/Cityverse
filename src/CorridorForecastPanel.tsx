@@ -4,6 +4,7 @@ import { buildForecastRows, forecastHorizon, forecastHistory, predictCorridor, q
   type CorridorForecastModel, type ForecastObservation } from './corridorForecast';
 import { forecastLaneMeters, type runForecastPair } from './corridorForecastRun';
 import bundle from './models/corridor-forecast-v1.json';
+import { useCity } from './store';
 
 type Pair = ReturnType<typeof runForecastPair>;
 const model = bundle.model as CorridorForecastModel;
@@ -89,7 +90,17 @@ export default function CorridorForecastPanel() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const worker = useRef<Worker | null>(null);
-  useEffect(() => () => worker.current?.terminate(), []);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const autoRanRef = useRef(false);
+  const labTarget = useCity(s => s.labTarget);
+  const labTargetNonce = useCity(s => s.labTargetNonce);
+  useEffect(() => () => {
+    if (worker.current) {
+      worker.current.terminate();
+      worker.current = null;
+      autoRanRef.current = false;
+    }
+  }, []);
   const config = caseType === 'failure' && summary.failure ? summary.failure.config : bundle.demo;
   const rows = useMemo(() => pair ? buildForecastRows(pair.reference.observations) : [], [pair]);
   const row = rows[time - forecastHistory + 1];
@@ -137,9 +148,28 @@ export default function CorridorForecastPanel() {
       setError(cause instanceof Error ? cause.message : '无法启动预测');
     }
   }
-  return <details id="corridor-forecast" className="research-group corridor-forecast">
+  useEffect(() => {
+    if (labTarget !== 'corridor-forecast' || labTargetNonce === 0) return;
+    if (detailsRef.current) detailsRef.current.open = true;
+    if (!pair && !worker.current && !autoRanRef.current) {
+      autoRanRef.current = true;
+      run();
+    }
+  }, [labTarget, labTargetNonce]);
+
+  return <details
+    id="corridor-forecast"
+    ref={detailsRef}
+    className="research-group corridor-forecast"
+    onToggle={e => {
+      if (e.currentTarget.open && !pair && !busy && !autoRanRef.current) {
+        autoRanRef.current = true;
+        run();
+      }
+    }}
+  >
     <summary>20 秒回堵预警</summary>
-    <p className="hint">东向出口 13–14。拖动时间轴，先看模型判断，再揭晓仿真里的未来 20 秒。</p>
+    <p className="hint">东向出口 13–14（标准三路口基准路网 {bundle.model ? 'organic-corridor-v1' : ''}，独立于当前三维场景）。拖动时间轴，先看模型判断，再揭晓仿真里的未来 20 秒。</p>
     <div className="replay-transport">
       <label>测试集案例<select value={caseType} disabled={busy} onChange={event => {
         setCaseType(event.target.value); setPair(null); setStatus(''); setError('');

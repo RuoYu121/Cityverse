@@ -201,6 +201,14 @@
 - **浮标非线性进出场 & 点击空白智能关闭（`City.tsx` / `style.css`）**：`.hud-vehicle-chip` 外层负责 60fps 车顶上方跟踪，内层 `.hud-vehicle-chip-inner` 应用 `vehicleChipIn`（`0.38s` 弹簧过冲）与 `.is-closing` `vehicleChipOut`（`0.26s` 加速隐去）；配合 `stageRef` 拖拽阈值判断（`> 6px` 视为旋转视角不误关闭）与 `<Canvas onPointerMissed>` / 道路 / 路口交叉清理，实现「拖拽保留、点别处即关」。
 - **远端构建、回归与浏览器验收（`10.40.12.22`）**：`npm run build` 在 `4.15s` 内通过；`npm test` 全部 **16 个测试文件 / 137 项测试全绿**；浏览器实测直点车体（`#1089` / `#912`）在 `~130–150ms` 呈现局部生长、在 `+1.0s` 完全展开并带弹簧浮标，`90px` 相机拖拽保持开启，零拖拽点击公园空白处立即平滑退场收起，全程 **0 条控制台 / 页面 / WebGL 报错**。
 
+### Milestone 5.5：走廊试点修复、CBD 加密车流、外围零穿模对齐、空地充实与公园柔边实线轨迹（Phase 8.5 完成）
+- **修复 `🔬 走廊试点` / `📈 回堵预测` 启动崩溃与空白（`network.ts` / `networkImport.ts` / `corridorPilot.ts` / `corridorForecastRun.ts` / `pairedSceneReplay.ts` / `CorridorPilotPanel.tsx` / `CorridorForecastPanel.tsx`）**：解决默认加载 `zhujiang` 地图后模块顶层直接引用可变全局 `edges`/`road(13, 14)` 导致的运行异常，改为基于 `organicNetworkSnapshot` 与 `withOrganicNetwork()` 隔离；在打开面板时自动运行后台 Worker（带 StrictMode 生命周期恢复），点击 `🔬 走廊试点` 即可直接查看三路口地图与对比表。
+- **提升珠江新城车流密度（`simulation.ts` / `City.tsx`）**：珠江新城发车基准间隔调整为日常 `0.26s` / 高峰 `0.12s`，上限提升至 `inFlightCap = 460` / `maxCars = 520`（实例渲染池同步至 `640`），同时保持 `organic` 岛城完全不变；实测在途车辆稳定突破 `450+` 辆，主干道车流充盈连续。
+- **外围道路 1:1 对齐与全面去穿模（`Ocean.tsx`）**：从 `zhujiangDefinition` 真实边界路口与切向精确延展外围道路与珠江大桥，切分绿带避开路网并针对每栋外围楼宇、行道树执行道路/桥梁/公园/广州塔/邻楼净距滤波，俯视路网接缝齐整、零穿模。
+- **充实珠江新城空地 & 柔化公园边界（`zhujiangModels.ts` / `proceduralTextures.ts` / `City.tsx`）**：为狭窄地块启用三级安全缩尺、长地块补建副楼，剩余小地块铺设口袋公园草坪与玻璃地铁出入口亭，加密庭院花坛/棚架/乔木；引入世界坐标贴图的草坪与铺装纹理、`grass` 倒角苔石渐变裙边、浅米石质花坛压顶及沿边有机点缀的多彩低矮灌木，消除绿地与灰色铺装间的生硬切边。
+- **贴地半透明实线轨迹（`City.tsx`）**：清除选车轨迹上的全部流光点球，仅保留柔和半透明青色贴地实线光带（`halfWidth = 1.65m`）及其 `0.85s easeOutExpo` 生长与淡出动效。
+- **远端构建、回归与浏览器验收（`10.40.12.22`）**：`npm run build` 在 `4.21s` 内通过；`npm test` 全部 **16 个测试文件 / 138 项测试全绿**；浏览器逐屏校验 `🔬 走廊试点` 自动渲染、`珠江新城全景`、`俯视路网`、`花城广场近景`、点击 `#372` 车辆显示半透明实线轨迹并点空白淡出，全程 **0 条控制台 / 页面 / 网络报错**。
+
 ---
 
 ## 三、给后续 AI 的交接指南与协作规范

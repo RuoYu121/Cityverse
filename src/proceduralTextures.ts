@@ -164,6 +164,73 @@ export function createAsphaltTexture(anisotropy = 4) {
   return tex;
 }
 
+/** Naturalistic mottled botanical lawn grain for parks and greenbelts (high-key neutral for vertex tinting). */
+export function createGrassTexture(anisotropy = 4) {
+  const size = 256;
+  const {canvas, ctx} = makeCanvas(size);
+  ctx.fillStyle = '#edf1ea';
+  ctx.fillRect(0, 0, size, size);
+
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < size * size; i++) {
+    const x = i % size;
+    const y = (i / size) | 0;
+    const patchA = Math.sin((x / size) * Math.PI * 4) * Math.cos((y / size) * Math.PI * 4);
+    const patchB = Math.sin(((x + y) / size) * Math.PI * 6) * 0.5;
+    const n = Math.sin(x * 31.7 + y * 67.3) * 28411.9;
+    const blade = (n - Math.floor(n) - 0.5) * 14;
+    const delta = (patchA + patchB) * 9 + blade;
+    d[i * 4] = Math.max(0, Math.min(255, d[i * 4] + delta * 0.85));
+    d[i * 4 + 1] = Math.max(0, Math.min(255, d[i * 4 + 1] + delta));
+    d[i * 4 + 2] = Math.max(0, Math.min(255, d[i * 4 + 2] + delta * 0.72));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.colorSpace = SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.anisotropy = anisotropy;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.magFilter = LinearFilter;
+  return tex;
+}
+
+/** Subtle architectural plaza stone tile paver map for parks and block sidewalks. */
+export function createPaverTexture(anisotropy = 4) {
+  const size = 256;
+  const {canvas, ctx} = makeCanvas(size);
+  ctx.fillStyle = '#efefef';
+  ctx.fillRect(0, 0, size, size);
+
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let i = 0; i < size * size; i++) {
+    const x = i % size;
+    const y = (i / size) | 0;
+    const n = Math.sin(x * 19.3 + y * 53.1) * 31741.7;
+    const grain = (n - Math.floor(n) - 0.5) * 8;
+    const gx = x % 32 < 2 ? -10 : 0;
+    const gy = y % 32 < 2 ? -10 : 0;
+    const tileVar = ((Math.floor(x / 32) + Math.floor(y / 32)) % 2 === 0 ? 3 : -3);
+    const delta = grain + Math.min(gx, gy) + tileVar;
+    d[i * 4] = Math.max(0, Math.min(255, d[i * 4] + delta));
+    d[i * 4 + 1] = Math.max(0, Math.min(255, d[i * 4 + 1] + delta));
+    d[i * 4 + 2] = Math.max(0, Math.min(255, d[i * 4 + 2] + delta));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new CanvasTexture(canvas);
+  tex.wrapS = tex.wrapT = RepeatWrapping;
+  tex.colorSpace = SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.anisotropy = anisotropy;
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.magFilter = LinearFilter;
+  return tex;
+}
+
 /** Soft dual projector headlight ground beams (top=car bumper -> bottom=forward road). */
 export function createHeadlightBeamTexture() {
   const size = 128;

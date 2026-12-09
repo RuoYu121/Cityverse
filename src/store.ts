@@ -46,6 +46,8 @@ type State = {
   dayElapsed: number;
   daylightMode: DaylightMode;
   labOpen: boolean;
+  labTarget: string | null;
+  labTargetNonce: number;
   theaterMode: boolean;
   hudHidden: boolean;
   autoOrbit: boolean;
@@ -109,7 +111,7 @@ export const useCity = create<State>((set, get) => ({
   mapId: 'organic',
   sim: new Simulation(), running: true, rate: 1, revision: 0,
   selected: 12, selectedRoad: '12-13', route: [], inspection: null, following: false, replay: null,
-  dayElapsed: 0, daylightMode: 'auto', labOpen: false,
+  dayElapsed: 0, daylightMode: 'auto', labOpen: false, labTarget: null, labTargetNonce: 0,
   theaterMode: false, hudHidden: false, autoOrbit: false,
   timelapse: false, spawnMode: false, spawnStart: null, heatmap3D: false,
   recordingFrame169: false, junctionCardOpen: false, activeDemo: null, cameraTargetRequest: null,

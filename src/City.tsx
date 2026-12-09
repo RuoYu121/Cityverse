@@ -71,7 +71,9 @@ import Ocean from './Ocean';
 import {
   createAsphaltTexture,
   createFacadeTextures,
+  createGrassTexture,
   createHeadlightBeamTexture,
+  createPaverTexture,
   createStoneTexture,
 } from './proceduralTextures';
 import {routePolyline} from './routeGeometry';
@@ -443,23 +445,60 @@ const StaticBatch = memo(function StaticBatch({
   );
 });
 
-const SurfaceBatch = memo(function SurfaceBatch({kind, surfaces}: {kind: Surface['kind']; surfaces: Surface[]}) {
+const SurfaceBatch = memo(function SurfaceBatch({
+  kind,
+  surfaces,
+  grassMap,
+  paverMap,
+}: {
+  kind: Surface['kind'];
+  surfaces: Surface[];
+  grassMap: Texture;
+  paverMap: Texture;
+}) {
   const geometry = useMemo(() => {
+    const uvScale = kind === 'grass' ? 18 : kind === 'paving' ? 14 : 24;
+    const rimTone = new Color('#8f9b7e');
     const pieces = surfaces
       .filter(s => s.kind === kind)
       .map(s => {
         const shape = new ThreeShape(s.points.map(p => new Vector2(p.x, -p.z)));
-        const g = new ExtrudeGeometry(shape, {depth: s.depth, bevelEnabled: false, steps: 1});
+        const useBevel = kind === 'grass';
+        const g = new ExtrudeGeometry(shape, {
+          depth: s.depth,
+          bevelEnabled: useBevel,
+          bevelThickness: useBevel ? 0.028 : 0,
+          bevelSize: useBevel ? 0.28 : 0,
+          bevelSegments: useBevel ? 2 : 1,
+          steps: 1,
+        });
         g.rotateX(-Math.PI / 2);
-        g.translate(0, s.top - s.depth, 0);
+        g.computeBoundingBox();
+        const maxY = g.boundingBox?.max.y ?? s.depth;
+        g.translate(0, s.top - maxY, 0);
+
+        const pos = g.getAttribute('position');
+        const count = pos.count;
+        const uvs = new Float32Array(count * 2);
         const color = new Color(s.color);
-        const count = g.getAttribute('position').count;
         const colors = new Float32Array(count * 3);
+        const blended = new Color();
         for (let i = 0; i < count; i++) {
-          colors[i * 3] = color.r;
-          colors[i * 3 + 1] = color.g;
-          colors[i * 3 + 2] = color.b;
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          uvs[i * 2] = vx / uvScale;
+          uvs[i * 2 + 1] = vz / uvScale;
+          if (useBevel && vy < s.top - 0.006) {
+            blended.copy(color).lerp(rimTone, 0.58);
+          } else {
+            blended.copy(color);
+          }
+          colors[i * 3] = blended.r;
+          colors[i * 3 + 1] = blended.g;
+          colors[i * 3 + 2] = blended.b;
         }
+        g.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
         g.setAttribute('color', new Float32BufferAttribute(colors, 3));
         return g;
       });
@@ -486,9 +525,15 @@ const SurfaceBatch = memo(function SurfaceBatch({kind, surfaces}: {kind: Surface
       </mesh>
     );
   }
+  const map = kind === 'grass' ? grassMap : kind === 'paving' ? paverMap : undefined;
   return (
     <mesh geometry={geometry} receiveShadow castShadow={kind === 'terrain'}>
-      <meshStandardMaterial vertexColors roughness={kind === 'grass' ? 0.94 : 0.88} metalness={0.03} />
+      <meshStandardMaterial
+        vertexColors
+        map={map}
+        roughness={kind === 'grass' ? 0.94 : 0.88}
+        metalness={0.03}
+      />
     </mesh>
   );
 });
@@ -503,6 +548,8 @@ const Town = memo(function Town({scene, reducedMotion}: {scene: CitySceneData; r
       facadeRough: facade.roughnessMap,
       stoneMap: createStoneTexture(aniso),
       asphaltMap: createAsphaltTexture(aniso),
+      grassMap: createGrassTexture(aniso),
+      paverMap: createPaverTexture(aniso),
     };
   }, [gl]);
   useEffect(
@@ -511,6 +558,8 @@ const Town = memo(function Town({scene, reducedMotion}: {scene: CitySceneData; r
       textures.facadeRough.dispose();
       textures.stoneMap.dispose();
       textures.asphaltMap.dispose();
+      textures.grassMap.dispose();
+      textures.paverMap.dispose();
     },
     [textures],
   );
@@ -518,7 +567,13 @@ const Town = memo(function Town({scene, reducedMotion}: {scene: CitySceneData; r
   return (
     <>
       {(['terrain', 'paving', 'grass', 'water'] as const).map(k => (
-        <SurfaceBatch key={k} kind={k} surfaces={scene.citySurfaces} />
+        <SurfaceBatch
+          key={k}
+          kind={k}
+          surfaces={scene.citySurfaces}
+          grassMap={textures.grassMap}
+          paverMap={textures.paverMap}
+        />
       ))}
       {(Object.keys(scene.districtModels) as Kind[])
         .filter(k => scene.districtModels[k].length)
@@ -1109,8 +1164,8 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     const classCount: Record<VehicleClass, number> = {sedan: 0, suv: 0, van: 0, bus: 0};
     let sharedCount = 0;
     let coneCount = 0;
-    const maxPerClass = 420;
-    const maxShared = 420;
+    const maxPerClass = 640;
+    const maxShared = 640;
 
     const emitCar = (id: number, v: VisualCarState, s: number, isExiting: boolean) => {
       const ci = classCount[v.cls];
@@ -1287,7 +1342,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
               castShadow
               receiveShadow
               onClick={handlePick}
-              args={[undefined, undefined, 420]}
+              args={[undefined, undefined, 640]}
               frustumCulled={false}
             >
               <meshPhysicalMaterial roughness={0.18} metalness={0.44} clearcoat={0.95} clearcoatRoughness={0.08} />
@@ -1301,7 +1356,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                   geometry={spec.cabinGeo}
                   boundingSphere={trafficBounds}
                   onClick={handlePick}
-                  args={[undefined, undefined, 420]}
+                  args={[undefined, undefined, 640]}
                   frustumCulled={false}
                 >
                   <meshPhysicalMaterial roughness={0.08} metalness={0.78} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.65} />
@@ -1314,7 +1369,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
                     geometry={spec.accentGeo}
                     boundingSphere={trafficBounds}
                     onClick={handlePick}
-                    args={[undefined, undefined, 420]}
+                    args={[undefined, undefined, 640]}
                     frustumCulled={false}
                   >
                     <meshPhysicalMaterial roughness={0.22} metalness={0.38} clearcoat={0.85} />
@@ -1327,24 +1382,24 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       })}
       {!lowQuality && (
         <>
-          <instancedMesh ref={carShadows} geometry={coneGeo} args={[undefined, undefined, 420]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={carShadows} geometry={coneGeo} args={[undefined, undefined, 640]} frustumCulled={false} raycast={() => null}>
             <meshBasicMaterial ref={carShadowMat} map={shadowTex} transparent opacity={0.42} depthWrite={false} />
           </instancedMesh>
-          <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 1680]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={wheelTires} geometry={vehicleSet.wheelTireGeo} args={[undefined, undefined, 2560]} frustumCulled={false} raycast={() => null}>
             <meshStandardMaterial color="#182026" roughness={0.85} />
           </instancedMesh>
-          <instancedMesh ref={wheelRims} geometry={vehicleSet.wheelRimGeo} args={[undefined, undefined, 1680]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={wheelRims} geometry={vehicleSet.wheelRimGeo} args={[undefined, undefined, 2560]} frustumCulled={false} raycast={() => null}>
             <meshStandardMaterial color="#cfdbe3" roughness={0.28} metalness={0.78} />
           </instancedMesh>
-          <instancedMesh ref={head} args={[undefined, undefined, 840]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={head} args={[undefined, undefined, 1280]} frustumCulled={false} raycast={() => null}>
             <boxGeometry />
             <meshBasicMaterial toneMapped={false} />
           </instancedMesh>
-          <instancedMesh ref={tail} args={[undefined, undefined, 840]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={tail} args={[undefined, undefined, 1280]} frustumCulled={false} raycast={() => null}>
             <boxGeometry />
             <meshBasicMaterial toneMapped={false} />
           </instancedMesh>
-          <instancedMesh ref={headCones} geometry={coneGeo} args={[undefined, undefined, 420]} frustumCulled={false} raycast={() => null}>
+          <instancedMesh ref={headCones} geometry={coneGeo} args={[undefined, undefined, 640]} frustumCulled={false} raycast={() => null}>
             <meshBasicMaterial
               ref={headConesMat}
               map={headlightTex}
@@ -1440,7 +1495,7 @@ function WaypointPin({
   );
 }
 
-function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth = 1.15): BufferGeometry {
+function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth = 1.65): BufferGeometry {
   const n = points.length;
   const positions = new Float32Array(n * 2 * 3);
   const uvs = new Float32Array(n * 2 * 2);
@@ -1467,11 +1522,11 @@ function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth 
     const u = arcLens[i] / totalLen;
     const vi = i * 2;
     positions[vi * 3] = p[0] - nx * halfWidth;
-    positions[vi * 3 + 1] = 0.78;
+    positions[vi * 3 + 1] = 0.285;
     positions[vi * 3 + 2] = p[2] - nz * halfWidth;
 
     positions[(vi + 1) * 3] = p[0] + nx * halfWidth;
-    positions[(vi + 1) * 3 + 1] = 0.78;
+    positions[(vi + 1) * 3 + 1] = 0.285;
     positions[(vi + 1) * 3 + 2] = p[2] + nz * halfWidth;
 
     uvs[vi * 2] = u;
@@ -1503,24 +1558,17 @@ const RIBBON_VERTEX = /* glsl */ `
 const RIBBON_FRAGMENT = /* glsl */ `
   uniform float uProgress;
   uniform float uOpacity;
-  uniform float uTime;
   uniform vec3 uColor;
   varying vec2 vUv;
 
   void main() {
     if (vUv.x > uProgress + 0.008) discard;
-    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.05), uProgress + 0.008, vUv.x);
+    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.045), uProgress + 0.008, vUv.x);
     float distAcross = abs(vUv.y - 0.5) * 2.0;
-    float outerAlpha = 1.0 - smoothstep(0.76, 1.0, distAcross);
-    float bodyMix = 1.0 - smoothstep(0.24, 0.76, distAcross);
-    float spineMix = 1.0 - smoothstep(0.0, 0.24, distAcross);
-    float wave = 0.74 + 0.26 * sin(vUv.x * 46.0 - uTime * 6.4);
-    float tipGlow = exp(-abs(vUv.x - uProgress) * 26.0) * 1.45;
-    vec3 rimCol = vec3(0.03, 0.2, 0.28);
-    vec3 coreCol = uColor * (wave + tipGlow);
-    vec3 spineCol = vec3(0.78, 1.0, 0.97) * (1.0 + tipGlow * 0.7);
-    vec3 col = mix(rimCol, coreCol, bodyMix);
-    col = mix(col, spineCol, spineMix);
+    float outerAlpha = 1.0 - smoothstep(0.84, 1.0, distAcross);
+    float edgeHighlight = smoothstep(0.62, 0.86, distAcross) * (1.0 - smoothstep(0.88, 1.0, distAcross));
+    float tipPulse = (1.0 - smoothstep(0.92, 1.0, uProgress)) * exp(-abs(vUv.x - uProgress) * 24.0) * 0.65;
+    vec3 col = mix(uColor, vec3(0.74, 1.0, 0.96), edgeHighlight * 0.45 + tipPulse);
     gl_FragColor = vec4(col, outerAlpha * headMask * uOpacity);
   }
 `;
@@ -1535,15 +1583,12 @@ function GrowingGpuRibbon({
   exiting: boolean;
 }) {
   const {invalidate} = useThree();
-  const geometry = useMemo(() => buildRibbonGeometry(points, 1.15), [points]);
-  const beadRef = useRef<InstancedMesh>(null);
-  const dummy = useMemo(() => new Object3D(), []);
+  const geometry = useMemo(() => buildRibbonGeometry(points, 1.65), [points]);
   const uniforms = useMemo(
     () => ({
       uProgress: {value: reducedMotion ? 1 : 0},
-      uOpacity: {value: 0.94},
-      uTime: {value: 0},
-      uColor: {value: new Color('#22f5dc')},
+      uOpacity: {value: 0.56},
+      uColor: {value: new Color('#22e8d2')},
     }),
     [geometry, reducedMotion],
   );
@@ -1554,7 +1599,7 @@ function GrowingGpuRibbon({
     progressRef.current = reducedMotion ? 1 : 0;
     exitRef.current = 0;
     uniforms.uProgress.value = progressRef.current;
-    uniforms.uOpacity.value = 0.94;
+    uniforms.uOpacity.value = 0.56;
     invalidate();
     return () => geometry.dispose();
   }, [geometry, uniforms, reducedMotion, invalidate]);
@@ -1563,9 +1608,8 @@ function GrowingGpuRibbon({
     if (exiting) invalidate();
   }, [exiting, invalidate]);
 
-  useFrame(({clock}, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    uniforms.uTime.value = clock.elapsedTime;
     if (!exiting && progressRef.current < 1) {
       progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.85);
       uniforms.uProgress.value = easeOutExpo(progressRef.current);
@@ -1573,55 +1617,26 @@ function GrowingGpuRibbon({
       exitRef.current = reducedMotion ? 1 : Math.min(1, exitRef.current + dt / 0.32);
     }
     const exitFade = exiting ? 1 - exitRef.current * exitRef.current : 1;
-    uniforms.uOpacity.value = 0.94 * exitFade;
+    uniforms.uOpacity.value = 0.56 * exitFade;
 
-    const currentProgress = uniforms.uProgress.value;
-    const beads = beadRef.current;
-    if (beads && points.length >= 2) {
-      const t = reducedMotion ? 0.35 : clock.elapsedTime * 0.42;
-      const count = 4;
-      for (let i = 0; i < count; i++) {
-        const u = (t + i / count) % 1;
-        if (u > currentProgress - 0.02 || exitFade <= 0.02) {
-          dummy.scale.setScalar(0);
-          dummy.updateMatrix();
-          beads.setMatrixAt(i, dummy.matrix);
-          continue;
-        }
-        const frac = u * (points.length - 1);
-        const idx = Math.floor(frac);
-        const sub = frac - idx;
-        const a = points[idx];
-        const b = points[Math.min(idx + 1, points.length - 1)];
-        dummy.position.set(a[0] + (b[0] - a[0]) * sub, 0.92, a[2] + (b[2] - a[2]) * sub);
-        dummy.scale.setScalar(0.54 * exitFade);
-        dummy.updateMatrix();
-        beads.setMatrixAt(i, dummy.matrix);
-      }
-      beads.count = count;
-      beads.instanceMatrix.needsUpdate = true;
-    }
-    if (!reducedMotion || progressRef.current < 1 || (exiting && exitRef.current < 1)) invalidate();
+    if (progressRef.current < 1 || (exiting && exitRef.current < 1)) invalidate();
   });
 
   return (
-    <>
-      <mesh geometry={geometry} renderOrder={5} frustumCulled={false} raycast={() => null}>
-        <shaderMaterial
-          vertexShader={RIBBON_VERTEX}
-          fragmentShader={RIBBON_FRAGMENT}
-          uniforms={uniforms}
-          transparent
-          depthWrite={false}
-          side={DoubleSide}
-          toneMapped={false}
-        />
-      </mesh>
-      <instancedMesh ref={beadRef} args={[undefined, undefined, 4]} renderOrder={7} frustumCulled={false} raycast={() => null}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial color={[0.65, 2.2, 1.9]} toneMapped={false} />
-      </instancedMesh>
-    </>
+    <mesh geometry={geometry} renderOrder={5} frustumCulled={false} raycast={() => null}>
+      <shaderMaterial
+        vertexShader={RIBBON_VERTEX}
+        fragmentShader={RIBBON_FRAGMENT}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-3}
+        polygonOffsetUnits={-3}
+        side={DoubleSide}
+        toneMapped={false}
+      />
+    </mesh>
   );
 }
 
