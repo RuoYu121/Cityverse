@@ -2,7 +2,7 @@ import {afterAll, describe, expect, it} from 'vitest';
 import {getCityScene} from './cityModels';
 import {createCorridorPilot, runCorridorPilot} from './corridorPilot';
 import {applySimScene} from './demoScenePresets';
-import {pointInPolygon, segmentDistance, segmentsCross} from './geometry';
+import {chamferPolygon, pointInPolygon, segmentDistance, segmentsCross} from './geometry';
 import {zhujiangDefinition} from './maps/zhujiangNetwork';
 import {
   activeClosureCorridorRoads,
@@ -165,5 +165,34 @@ describe('Guangzhou Zhujiang New Town CBD map', () => {
       }
     }
     expect(visited.size).toBe(nodes.length);
+  });
+
+  it('chamfers convex corners cleanly inward and syncs 3D focus pulses from outer UI actions', () => {
+    setActiveNetwork('zhujiang');
+    const square = [
+      {x: 0, z: 0},
+      {x: 40, z: 0},
+      {x: 40, z: 40},
+      {x: 0, z: 40},
+    ];
+    const filleted = chamferPolygon(square, 4, 3);
+    expect(filleted.length).toBe(16);
+    for (const pt of filleted) {
+      expect(pt.x).toBeGreaterThanOrEqual(-1e-6);
+      expect(pt.x).toBeLessThanOrEqual(40 + 1e-6);
+      expect(pt.z).toBeGreaterThanOrEqual(-1e-6);
+      expect(pt.z).toBeLessThanOrEqual(40 + 1e-6);
+    }
+
+    useCity.getState().focusNodeIn3D(10, '#0ea5e9');
+    const s1 = useCity.getState();
+    expect(s1.selected).toBe(10);
+    expect(s1.mapFocusPulse?.color).toBe('#0ea5e9');
+    expect(s1.cameraTargetRequest).not.toBeNull();
+
+    useCity.getState().focusRoadIn3D(edges[0].key, '#f59e0b');
+    const s2 = useCity.getState();
+    expect(s2.selectedRoad).toBe(edges[0].key);
+    expect(s2.mapFocusPulse?.color).toBe('#f59e0b');
   });
 });

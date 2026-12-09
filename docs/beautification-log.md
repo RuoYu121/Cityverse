@@ -209,6 +209,14 @@
 - **贴地半透明实线轨迹（`City.tsx`）**：清除选车轨迹上的全部流光点球，仅保留柔和半透明青色贴地实线光带（`halfWidth = 1.65m`）及其 `0.85s easeOutExpo` 生长与淡出动效。
 - **远端构建、回归与浏览器验收（`10.40.12.22`）**：`npm run build` 在 `4.21s` 内通过；`npm test` 全部 **16 个测试文件 / 138 项测试全绿**；浏览器逐屏校验 `🔬 走廊试点` 自动渲染、`珠江新城全景`、`俯视路网`、`花城广场近景`、点击 `#372` 车辆显示半透明实线轨迹并点空白淡出，全程 **0 条控制台 / 页面 / 网络报错**。
 
+### Milestone 6：无闪烁固定阴影、高清矢量 SVG 实验图、可靠选车实线、区块倒角与昼夜融合交互工作台（Phase 9 完成）
+- **阴影稳态锁定（`City.tsx` / `demoScenePresets.ts`）**：移除随镜头目标移动跳变的动态 `shadowFocus` 裁剪框与 `autoUpdate = false` 节流切换，将方向光目标固定于地图中心并按恒定地图覆盖半径 + 平滑单位方向向量插值更新，切换 `晚高峰`/`封路`/`限流` 保留当下昼夜时刻，彻底消除闪烁与移位。
+- **选车必中与贴地亮青实线轨迹（`City.tsx`）**：下移道路命中体（`y = 0.225`）并为在途车辆追加透明加宽碰撞代理（`hitProxyRef`），消除路面对车身点击的误拦截；`GrowingGpuRibbon` 基于车辆实时进度 `uCarU` 从车头沿路面向前渲染亮青色半透明柔边实线光带（`y = 0.40m`、`halfWidth = 1.75m`、`polygonOffset`），零点状杂粒。
+- **走廊试点 & 20 秒预测全矢量化（`CorridorPilotPanel.tsx` / `CorridorForecastPanel.tsx` / `style.css`）**：废弃低清晰度 `<canvas>` 位图，改为响应式矢量 `<svg class="corridor-svg">` / `<svg class="forecast-svg">`、可点击路口卡片 `.corridor-node-card` 与带条形对比的 `.html-metric-table`，Retina 屏任意缩放零锯齿。
+- **地坪、路缘与公园水系圆弧倒角（`geometry.ts` / `zhujiangModels.ts` / `cityModels.ts` / `City.tsx`）**：通过内切二次贝塞尔 `chamferPolygon()` 圆润处理块角与花城广场草坪/水池边缘，并在 `SurfaceBatch` 中为铺装增加微倒角压边。
+- **昼夜联动工作台新布局与双向交互（`store.ts` / `App.tsx` / `DemoScenes.tsx` / `EventPanel.tsx` / `VehicleInspection.tsx` / `TrafficTrend.tsx` / `style.css`）**：实现随场景昼夜自动过渡的浅雾瓷日景、暮色、深夜三套统一玻璃配色；融合顶栏切换、拆分为清爽无遮挡的 `.city-hud-top-left` + 居中单行 `.city-hud-bottom-dock`；所有外围按钮（KPI 卡、路径规划、路口选单、队首车辆、交通事件及时间线）均可飞镜并触发三维 `MapFocusBeacon` 光环，三维点选同步脉冲反馈右侧检查卡。
+- **远端构建、回归与多轮实景复检（`10.40.12.22`）**：`npm run build` 在 `4.12s` 内通过；`npm test` 全部 **16 个测试文件 / 139 项测试全绿**；浏览器逐一验证日景新工作台、`⛔ 封路处置` 阴影稳定、暮色/夜景主题自动同步、`俯视路网` 圆角街区、点选车体 `#231` / `#57` 鲜明半透明实线轨迹、点空白收起以及 `🔬 走廊试点` / `📈 回堵预测` 纯矢量无 `<canvas>` 图表与 HUD 单行排版，全程 **0 报错 / 0 失败请求**。
+
 ---
 
 ## 三、给后续 AI 的交接指南与协作规范

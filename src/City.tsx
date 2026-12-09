@@ -96,8 +96,6 @@ const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t))
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-const shadowFocus = {x: 0, z: 0, dist: 260};
-
 type RoadLaneItem = (typeof edges)[number] & {
   start: {x: number; z: number};
   end: {x: number; z: number};
@@ -458,18 +456,19 @@ const SurfaceBatch = memo(function SurfaceBatch({
 }) {
   const geometry = useMemo(() => {
     const uvScale = kind === 'grass' ? 18 : kind === 'paving' ? 14 : 24;
-    const rimTone = new Color('#8f9b7e');
+    const rimTone = new Color(kind === 'grass' ? '#8f9b7e' : '#8b8779');
+    const rimMix = kind === 'grass' ? 0.58 : 0.22;
     const pieces = surfaces
       .filter(s => s.kind === kind)
       .map(s => {
         const shape = new ThreeShape(s.points.map(p => new Vector2(p.x, -p.z)));
-        const useBevel = kind === 'grass';
+        const useBevel = kind === 'grass' || kind === 'paving';
         const g = new ExtrudeGeometry(shape, {
           depth: s.depth,
           bevelEnabled: useBevel,
-          bevelThickness: useBevel ? 0.028 : 0,
-          bevelSize: useBevel ? 0.28 : 0,
-          bevelSegments: useBevel ? 2 : 1,
+          bevelThickness: kind === 'grass' ? 0.028 : kind === 'paving' ? 0.022 : 0,
+          bevelSize: kind === 'grass' ? 0.28 : kind === 'paving' ? 0.14 : 0,
+          bevelSegments: kind === 'grass' ? 2 : 1,
           steps: 1,
         });
         g.rotateX(-Math.PI / 2);
@@ -490,7 +489,7 @@ const SurfaceBatch = memo(function SurfaceBatch({
           uvs[i * 2] = vx / uvScale;
           uvs[i * 2 + 1] = vz / uvScale;
           if (useBevel && vy < s.top - 0.006) {
-            blended.copy(color).lerp(rimTone, 0.58);
+            blended.copy(color).lerp(rimTone, rimMix);
           } else {
             blended.copy(color);
           }
@@ -682,18 +681,22 @@ const Lighting = memo(function Lighting({
 }) {
   const {gl, scene, invalidate} = useThree();
   const mode = useCity(s => s.daylightMode);
+  const mapId = useCity(s => s.mapId);
   const dayElapsed = useCity(s => s.dayElapsed);
   const hemisphere = useRef<HemisphereLight>(null);
   const sun = useRef<DirectionalLight>(null);
   const sunTarget = useRef<Object3D>(null);
   const fill = useRef<DirectionalLight>(null);
-  const lastShadowKey = useRef('');
+  const sunDirRef = useRef(new Vector3(-0.42, 0.84, 0.37).normalize());
+  const targetDirVec = useMemo(() => new Vector3(), []);
 
   useEffect(() => {
     if (sun.current && sunTarget.current) {
+      sunTarget.current.position.set(0, 0, 0);
+      sunTarget.current.updateMatrixWorld();
       sun.current.target = sunTarget.current;
     }
-  }, []);
+  }, [mapId]);
 
   const palette = useMemo(
     () => ({
@@ -714,15 +717,21 @@ const Lighting = memo(function Lighting({
   );
 
   useEffect(() => {
-    const previous = gl.shadowMap.autoUpdate;
-    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.autoUpdate = true;
     gl.shadowMap.needsUpdate = true;
+    if (sun.current) {
+      const radius = mapId === 'zhujiang' ? 320 : 210;
+      const cam = sun.current.shadow.camera;
+      cam.left = -radius;
+      cam.right = radius;
+      cam.top = radius;
+      cam.bottom = -radius;
+      cam.near = 20;
+      cam.far = 920;
+      cam.updateProjectionMatrix();
+    }
     invalidate();
-    return () => {
-      gl.shadowMap.autoUpdate = previous;
-      gl.shadowMap.needsUpdate = true;
-    };
-  }, [gl, invalidate, mode]);
+  }, [gl, invalidate, mapId, lowQuality]);
 
   const envMap = useMemo(() => {
     if (lowQuality) return null;
@@ -779,40 +788,10 @@ const Lighting = memo(function Lighting({
     }
 
     const dir = sunDirection(day.hour);
-    const maxShadowR = state.mapId === 'zhujiang' ? 320 : 220;
-    const radius = Math.max(85, Math.min(maxShadowR, shadowFocus.dist * 0.72));
-    const mapRes = lowQuality ? 2048 : 4096;
-    const texel = (2 * radius) / mapRes;
-    const tx = Math.round(shadowFocus.x / texel) * texel;
-    const tz = Math.round(shadowFocus.z / texel) * texel;
-
-    if (sunTarget.current) {
-      sunTarget.current.position.set(tx, 0, tz);
-      sunTarget.current.updateMatrixWorld();
-    }
-
-    const sunPos = sun.current!.position;
-    const targetSunX = tx + dir[0] * 340;
-    const targetSunY = dir[1] * 340;
-    const targetSunZ = tz + dir[2] * 340;
-    sunPos.x += (targetSunX - sunPos.x) * alpha;
-    sunPos.y += (targetSunY - sunPos.y) * alpha;
-    sunPos.z += (targetSunZ - sunPos.z) * alpha;
-
-    const cam = sun.current!.shadow.camera;
-    if (Math.abs(cam.right - radius) > texel) {
-      cam.left = -radius;
-      cam.right = radius;
-      cam.top = radius;
-      cam.bottom = -radius;
-      cam.updateProjectionMatrix();
-    }
-
-    const sKey = `${Math.round(sunPos.x * 2)},${Math.round(sunPos.y * 2)},${Math.round(sunPos.z * 2)},${Math.round(tx)},${Math.round(tz)},${Math.round(radius)}`;
-    if (sKey !== lastShadowKey.current) {
-      lastShadowKey.current = sKey;
-      gl.shadowMap.needsUpdate = true;
-    }
+    targetDirVec.set(dir[0], dir[1], dir[2]).normalize();
+    if (sunDirRef.current.distanceTo(targetDirVec) > 0.0008) pending = true;
+    sunDirRef.current.lerp(targetDirVec, alpha).normalize();
+    sun.current!.position.copy(sunDirRef.current).multiplyScalar(380);
 
     color(
       hemisphere.current!.color,
@@ -991,9 +970,11 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
   const tail = useRef<InstancedMesh>(null);
   const headCones = useRef<InstancedMesh>(null);
   const headConesMat = useRef<MeshBasicMaterial>(null);
+  const hitProxyRef = useRef<InstancedMesh>(null);
   const signals = useRef<InstancedMesh>(null);
   const stopBars = useRef<InstancedMesh>(null);
 
+  const proxyIds = useRef<number[]>([]);
   const classIds = useRef<Record<VehicleClass, number[]>>({
     sedan: [],
     suv: [],
@@ -1164,6 +1145,7 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
     const classCount: Record<VehicleClass, number> = {sedan: 0, suv: 0, van: 0, bus: 0};
     let sharedCount = 0;
     let coneCount = 0;
+    let proxyCount = 0;
     const maxPerClass = 640;
     const maxShared = 640;
 
@@ -1180,6 +1162,24 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       const co = Math.cos(angle);
       const si = Math.sin(angle);
       const roadY = 0.24;
+
+      if (!isExiting && hitProxyRef.current && proxyCount < maxShared) {
+        const hitH = Math.max(1.85, (cls === 'bus' ? 2.25 : 1.75) * s);
+        proxyIds.current[proxyCount] = id;
+        place(
+          hitProxyRef.current,
+          proxyCount++,
+          x,
+          roadY + hitH * 0.5,
+          z,
+          spec.width * 1.55 * s,
+          hitH,
+          spec.length * 1.32 * s,
+          angle,
+          0,
+          0,
+        );
+      }
 
       const bodyMesh = bodyRefs.current[cls]!;
       place(bodyMesh, ci, x, roadY, z, s, s, s, angle, pitch);
@@ -1282,6 +1282,12 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
       headCones.current.count = coneCount;
       headCones.current.instanceMatrix.needsUpdate = true;
       headConesMat.current.opacity = nightStrength * 0.36;
+    }
+
+    if (hitProxyRef.current) {
+      proxyIds.current.length = proxyCount;
+      hitProxyRef.current.count = proxyCount;
+      hitProxyRef.current.instanceMatrix.needsUpdate = true;
     }
 
     edges.forEach((e, i) => {
@@ -1412,6 +1418,26 @@ function Traffic({lowQuality, reducedMotion}: {lowQuality: boolean; reducedMotio
           </instancedMesh>
         </>
       )}
+      <instancedMesh
+        ref={hitProxyRef}
+        name="traffic-hit-proxies"
+        boundingSphere={trafficBounds}
+        args={[undefined, undefined, 640]}
+        frustumCulled={false}
+        onClick={event => {
+          if ((event.delta ?? 0) > 6) return;
+          if (event.instanceId === undefined || useCity.getState().replay) return;
+          const id = proxyIds.current[event.instanceId];
+          if (id === undefined || id < 0) return;
+          event.stopPropagation();
+          const state = useCity.getState();
+          if (state.junctionCardOpen) state.setJunctionCardOpen(false);
+          state.selectVehicle(id);
+        }}
+      >
+        <boxGeometry />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </instancedMesh>
       <instancedMesh ref={signals} args={[undefined, undefined, edges.length * 3]} frustumCulled={false}>
         <sphereGeometry args={[1, 8, 8]} />
         <meshBasicMaterial toneMapped={false} />
@@ -1495,7 +1521,21 @@ function WaypointPin({
   );
 }
 
-function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth = 1.65): BufferGeometry {
+function buildRibbonGeometry(rawPoints: Array<[number, number, number]>, halfWidth = 1.75): BufferGeometry {
+  const points: Array<[number, number, number]> = [];
+  if (rawPoints.length) {
+    points.push(rawPoints[0]);
+    for (let i = 1; i < rawPoints.length; i++) {
+      const a = rawPoints[i - 1];
+      const b = rawPoints[i];
+      const segLen = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const steps = segLen > 4.5 ? Math.min(24, Math.ceil(segLen / 4.0)) : 1;
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        points.push([a[0] + (b[0] - a[0]) * t, b[1], a[2] + (b[2] - a[2]) * t]);
+      }
+    }
+  }
   const n = points.length;
   const positions = new Float32Array(n * 2 * 3);
   const uvs = new Float32Array(n * 2 * 2);
@@ -1522,11 +1562,11 @@ function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth 
     const u = arcLens[i] / totalLen;
     const vi = i * 2;
     positions[vi * 3] = p[0] - nx * halfWidth;
-    positions[vi * 3 + 1] = 0.285;
+    positions[vi * 3 + 1] = 0.40;
     positions[vi * 3 + 2] = p[2] - nz * halfWidth;
 
     positions[(vi + 1) * 3] = p[0] + nx * halfWidth;
-    positions[(vi + 1) * 3 + 1] = 0.285;
+    positions[(vi + 1) * 3 + 1] = 0.40;
     positions[(vi + 1) * 3 + 2] = p[2] + nz * halfWidth;
 
     uvs[vi * 2] = u;
@@ -1547,6 +1587,35 @@ function buildRibbonGeometry(points: Array<[number, number, number]>, halfWidth 
   return geo;
 }
 
+function closestRouteFraction(points: Array<[number, number, number]>, px: number, pz: number): number {
+  if (points.length < 2) return 0;
+  let total = 0;
+  const cum = new Float32Array(points.length);
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]);
+    cum[i] = total;
+  }
+  if (total < 0.001) return 0;
+  let bestDist2 = Infinity;
+  let bestArc = 0;
+  for (let i = 1; i < points.length; i++) {
+    const ax = points[i - 1][0];
+    const az = points[i - 1][2];
+    const vx = points[i][0] - ax;
+    const vz = points[i][2] - az;
+    const len2 = vx * vx + vz * vz;
+    const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / len2)) : 0;
+    const dx = px - (ax + vx * t);
+    const dz = pz - (az + vz * t);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestDist2) {
+      bestDist2 = d2;
+      bestArc = cum[i - 1] + (cum[i] - cum[i - 1]) * t;
+    }
+  }
+  return Math.max(0, Math.min(1, bestArc / total));
+}
+
 const RIBBON_VERTEX = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -1557,52 +1626,69 @@ const RIBBON_VERTEX = /* glsl */ `
 
 const RIBBON_FRAGMENT = /* glsl */ `
   uniform float uProgress;
+  uniform float uCarU;
   uniform float uOpacity;
   uniform vec3 uColor;
   varying vec2 vUv;
 
   void main() {
-    if (vUv.x > uProgress + 0.008) discard;
-    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.045), uProgress + 0.008, vUv.x);
+    if (vUv.x > uProgress + 0.006) discard;
+    float headMask = 1.0 - smoothstep(max(0.0, uProgress - 0.04), uProgress + 0.006, vUv.x);
     float distAcross = abs(vUv.y - 0.5) * 2.0;
-    float outerAlpha = 1.0 - smoothstep(0.84, 1.0, distAcross);
-    float edgeHighlight = smoothstep(0.62, 0.86, distAcross) * (1.0 - smoothstep(0.88, 1.0, distAcross));
-    float tipPulse = (1.0 - smoothstep(0.92, 1.0, uProgress)) * exp(-abs(vUv.x - uProgress) * 24.0) * 0.65;
-    vec3 col = mix(uColor, vec3(0.74, 1.0, 0.96), edgeHighlight * 0.45 + tipPulse);
-    gl_FragColor = vec4(col, outerAlpha * headMask * uOpacity);
+    float outerAlpha = 1.0 - smoothstep(0.82, 1.0, distAcross);
+    float edgeHighlight = smoothstep(0.66, 0.88, distAcross) * (1.0 - smoothstep(0.90, 1.0, distAcross));
+    float isAhead = smoothstep(uCarU - 0.012, uCarU + 0.008, vUv.x);
+    float tipPulse = (1.0 - smoothstep(0.92, 1.0, uProgress)) * exp(-abs(vUv.x - uProgress) * 24.0) * 0.55;
+    vec3 trailCol = vec3(0.16, 0.72, 1.0);
+    vec3 baseCol = mix(trailCol, uColor, isAhead);
+    vec3 col = mix(baseCol, vec3(0.86, 1.45, 1.40), edgeHighlight * (0.30 + 0.38 * isAhead) + tipPulse * isAhead);
+    float segAlpha = mix(0.38, 1.0, isAhead);
+    gl_FragColor = vec4(col, outerAlpha * headMask * segAlpha * uOpacity);
   }
 `;
 
 function GrowingGpuRibbon({
   points,
+  carU,
   reducedMotion,
   exiting,
 }: {
   points: Array<[number, number, number]>;
+  carU: number;
   reducedMotion: boolean;
   exiting: boolean;
 }) {
   const {invalidate} = useThree();
-  const geometry = useMemo(() => buildRibbonGeometry(points, 1.65), [points]);
+  const geometry = useMemo(() => buildRibbonGeometry(points, 1.75), [points]);
   const uniforms = useMemo(
     () => ({
-      uProgress: {value: reducedMotion ? 1 : 0},
-      uOpacity: {value: 0.56},
-      uColor: {value: new Color('#22e8d2')},
+      uProgress: {value: reducedMotion ? 1 : carU},
+      uCarU: {value: carU},
+      uOpacity: {value: 0.80},
+      uColor: {value: new Color(0.14, 1.32, 1.22)},
     }),
     [geometry, reducedMotion],
   );
   const progressRef = useRef(reducedMotion ? 1 : 0);
+  const startCarURef = useRef(carU);
   const exitRef = useRef(0);
 
   useEffect(() => {
     progressRef.current = reducedMotion ? 1 : 0;
+    startCarURef.current = carU;
     exitRef.current = 0;
-    uniforms.uProgress.value = progressRef.current;
-    uniforms.uOpacity.value = 0.56;
+    uniforms.uProgress.value = reducedMotion ? 1 : carU;
+    uniforms.uCarU.value = carU;
+    uniforms.uOpacity.value = 0.80;
     invalidate();
     return () => geometry.dispose();
   }, [geometry, uniforms, reducedMotion, invalidate]);
+
+  useEffect(() => {
+    uniforms.uCarU.value = carU;
+    if (!exiting && uniforms.uProgress.value < carU) uniforms.uProgress.value = carU;
+    invalidate();
+  }, [carU, exiting, uniforms, invalidate]);
 
   useEffect(() => {
     if (exiting) invalidate();
@@ -1611,19 +1697,20 @@ function GrowingGpuRibbon({
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     if (!exiting && progressRef.current < 1) {
-      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.85);
-      uniforms.uProgress.value = easeOutExpo(progressRef.current);
+      progressRef.current = reducedMotion ? 1 : Math.min(1, progressRef.current + dt / 0.72);
+      const t = easeOutExpo(progressRef.current);
+      uniforms.uProgress.value = startCarURef.current + (1 - startCarURef.current) * t;
     } else if (exiting && exitRef.current < 1) {
       exitRef.current = reducedMotion ? 1 : Math.min(1, exitRef.current + dt / 0.32);
     }
     const exitFade = exiting ? 1 - exitRef.current * exitRef.current : 1;
-    uniforms.uOpacity.value = 0.56 * exitFade;
+    uniforms.uOpacity.value = 0.80 * exitFade;
 
     if (progressRef.current < 1 || (exiting && exitRef.current < 1)) invalidate();
   });
 
   return (
-    <mesh geometry={geometry} renderOrder={5} frustumCulled={false} raycast={() => null}>
+    <mesh geometry={geometry} renderOrder={9} frustumCulled={false} raycast={() => null}>
       <shaderMaterial
         vertexShader={RIBBON_VERTEX}
         fragmentShader={RIBBON_FRAGMENT}
@@ -1631,8 +1718,8 @@ function GrowingGpuRibbon({
         transparent
         depthWrite={false}
         polygonOffset
-        polygonOffsetFactor={-3}
-        polygonOffsetUnits={-3}
+        polygonOffsetFactor={-4}
+        polygonOffsetUnits={-4}
         side={DoubleSide}
         toneMapped={false}
       />
@@ -1769,12 +1856,19 @@ function SelectedVehicleVisuals({
   });
 
   const endPt = visualState?.points.at(-1);
+  const carU = visualState ? closestRouteFraction(visualState.points, visualState.pose.x, visualState.pose.z) : 0;
 
   return (
     <>
       {visualState && visualState.points.length >= 2 && (
         <>
-          <GrowingGpuRibbon key={visualState.pathKey} points={visualState.points} reducedMotion={reducedMotion} exiting={visualState.exiting} />
+          <GrowingGpuRibbon
+            key={visualState.pathKey}
+            points={visualState.points}
+            carU={carU}
+            reducedMotion={reducedMotion}
+            exiting={visualState.exiting}
+          />
           {endPt && !visualState.exiting && <WaypointPin position={endPt} color="#58b4ff" scale={1.15} reducedMotion={reducedMotion} />}
         </>
       )}
@@ -1843,7 +1937,11 @@ const JunctionMarkers = memo(function JunctionMarkers() {
                   return;
                 }
                 if (state.inspection) state.selectVehicle(null);
-                useCity.setState({selected: n.id, junctionCardOpen: true});
+                useCity.setState(s => ({
+                  selected: n.id,
+                  junctionCardOpen: true,
+                  uiSyncPulse: {panel: 'junction', nonce: (s.uiSyncPulse?.nonce ?? 0) + 1},
+                }));
               }}
             >
               <circleGeometry args={[3.6, 24]} />
@@ -1908,6 +2006,75 @@ const JunctionMarkers = memo(function JunctionMarkers() {
   );
 });
 
+/** Subtle double-ring ground pulse when outer UI focuses or clicks a node/road/route in 3D. */
+function MapFocusBeacon({reducedMotion}: {reducedMotion: boolean}) {
+  const pulse = useCity(s => s.mapFocusPulse);
+  const {invalidate} = useThree();
+  const groupRef = useRef<Group>(null);
+  const ring1Ref = useRef<Mesh>(null);
+  const ring2Ref = useRef<Mesh>(null);
+  const needleRef = useRef<Mesh>(null);
+  const progressRef = useRef(1);
+  const lastNonceRef = useRef(0);
+
+  useEffect(() => {
+    if (!pulse || pulse.nonce === lastNonceRef.current) return;
+    lastNonceRef.current = pulse.nonce;
+    progressRef.current = reducedMotion ? 0.65 : 0;
+    invalidate();
+  }, [pulse?.nonce, reducedMotion, invalidate]);
+
+  useFrame((_, delta) => {
+    const grp = groupRef.current;
+    if (!grp || !pulse) return;
+    if (progressRef.current >= 1) {
+      grp.visible = false;
+      return;
+    }
+    grp.visible = true;
+    progressRef.current = reducedMotion
+      ? Math.min(1, progressRef.current + delta / 0.45)
+      : Math.min(1, progressRef.current + Math.min(delta, 0.05) / 1.1);
+    const t = progressRef.current;
+    const ease = easeOutExpo(t);
+    const fade = 1 - t * t;
+    if (ring1Ref.current) {
+      const s1 = 1 + ease * 15;
+      ring1Ref.current.scale.set(s1, s1, 1);
+      (ring1Ref.current.material as MeshBasicMaterial).opacity = 0.85 * fade;
+    }
+    if (ring2Ref.current) {
+      const e2 = Math.max(0, ease - 0.16) / 0.84;
+      const s2 = 1 + e2 * 22;
+      ring2Ref.current.scale.set(s2, s2, 1);
+      (ring2Ref.current.material as MeshBasicMaterial).opacity = 0.55 * fade;
+    }
+    if (needleRef.current) {
+      needleRef.current.scale.set(1, 0.25 + (1 - t) * 0.75, 1);
+      (needleRef.current.material as MeshBasicMaterial).opacity = 0.7 * fade;
+    }
+    invalidate();
+  });
+
+  if (!pulse) return null;
+  return (
+    <group ref={groupRef} position={[pulse.x, 0.42, pulse.z]} visible={false}>
+      <mesh ref={ring1Ref} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+        <ringGeometry args={[0.85, 1.05, 36]} />
+        <meshBasicMaterial color={pulse.color} transparent opacity={0.8} toneMapped={false} depthWrite={false} side={DoubleSide} />
+      </mesh>
+      <mesh ref={ring2Ref} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+        <ringGeometry args={[0.72, 0.84, 36]} />
+        <meshBasicMaterial color={pulse.color} transparent opacity={0.5} toneMapped={false} depthWrite={false} side={DoubleSide} />
+      </mesh>
+      <mesh ref={needleRef} position={[0, 12, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.14, 0.36, 24, 10, 1, true]} />
+        <meshBasicMaterial color={pulse.color} transparent opacity={0.6} toneMapped={false} depthWrite={false} side={DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
 const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: RoadLaneItem[]}) {
   return (
     <>
@@ -1915,7 +2082,7 @@ const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: Roa
         <mesh
           key={key}
           name={`road-${key}`}
-          position={[(start.x + end.x) / 2, 0.45, (start.z + end.z) / 2]}
+          position={[(start.x + end.x) / 2, 0.225, (start.z + end.z) / 2]}
           rotation={[0, Math.atan2(dx, dz), 0]}
           onClick={event => {
             if (event.delta > 5) return;
@@ -1926,8 +2093,8 @@ const RoadHitTargets = memo(function RoadHitTargets({roadLanes}: {roadLanes: Roa
             useCity.setState({selectedRoad: key});
           }}
         >
-          <boxGeometry args={[3.2, 0.3, Math.hypot(end.x - start.x, end.z - start.z)]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          <boxGeometry args={[3.2, 0.03, Math.hypot(end.x - start.x, end.z - start.z)]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
         </mesh>
       ))}
     </>
@@ -2448,10 +2615,6 @@ function CameraRig({
     orbit.target.y = Math.max(0, Math.min(35, orbit.target.y));
     if (camera.position.y < 14) camera.position.y = 14;
 
-    shadowFocus.x = orbit.target.x;
-    shadowFocus.z = orbit.target.z;
-    shadowFocus.dist = camera.position.distanceTo(orbit.target);
-
     if (state.autoOrbit && !reducedMotion && !state.following) invalidate();
   });
 
@@ -2671,8 +2834,8 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
       }}
       style={{width: '100%', height: '100%', position: 'relative'}}
     >
-      <div className="city-toolbar">
-        <div className="city-toolbar-row">
+      <div className="city-hud-top-left">
+        <div className="city-hud-time-head">
           <CityClock />
           <select
             aria-label="昼夜模式"
@@ -2684,46 +2847,45 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
             <option value="night">夜景预览</option>
           </select>
         </div>
-
-        <div className="city-time-controls">
-          <div className="city-time-pills" role="group" aria-label="快速跳转城市时刻">
-            {(
-              [
-                [6.5, '🌅 06:30'],
-                [12, '☀️ 12:00'],
-                [17.75, '🌇 17:45'],
-                [23, '🌙 23:00'],
-              ] as const
-            ).map(([h, label]) => (
-              <button
-                key={h}
-                className={Math.abs(hour - h) < 0.35 && mode === 'auto' ? 'active' : ''}
-                onClick={() => useCity.getState().setCityHour(h)}
-              >
-                {label}
-              </button>
-            ))}
+        <div className="city-time-pills" role="group" aria-label="快速跳转城市时刻">
+          {(
+            [
+              [6.5, '🌅 06:30'],
+              [12, '☀️ 12:00'],
+              [17.75, '🌇 17:45'],
+              [23, '🌙 23:00'],
+            ] as const
+          ).map(([h, label]) => (
             <button
-              className={timelapse ? 'active' : ''}
-              onClick={() => useCity.getState().setTimelapse(!timelapse)}
-              title="15 秒快速演示昼夜光影变化（不影响交通物理流速）"
+              key={h}
+              className={Math.abs(hour - h) < 0.35 && mode === 'auto' ? 'active' : ''}
+              onClick={() => useCity.getState().setCityHour(h)}
             >
-              ⏱ 延时
+              {label}
             </button>
-          </div>
-          <input
-            aria-label="城市时刻滑块"
-            className="city-time-slider"
-            type="range"
-            min={0}
-            max={23.9}
-            step={0.1}
-            value={Number(hour.toFixed(1))}
-            onChange={e => useCity.getState().setCityHour(parseFloat(e.target.value))}
-          />
+          ))}
+          <button
+            className={timelapse ? 'active' : ''}
+            onClick={() => useCity.getState().setTimelapse(!timelapse)}
+            title="15 秒快速演示昼夜光影变化（不影响交通物理流速）"
+          >
+            ⏱ 延时
+          </button>
         </div>
+        <input
+          aria-label="城市时刻滑块"
+          className="city-time-slider"
+          type="range"
+          min={0}
+          max={23.9}
+          step={0.1}
+          value={Number(hour.toFixed(1))}
+          onChange={e => useCity.getState().setCityHour(parseFloat(e.target.value))}
+        />
+      </div>
 
-        <div className="city-toolbar-buttons">
+      <div className="city-hud-bottom-dock">
+        <div className="city-dock-group">
           <button className={viewRequest.preset === 'perspective' ? 'active' : ''} onClick={() => flyTo('perspective')}>
             {scene.presetLabels.perspective}
           </button>
@@ -2736,6 +2898,9 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
           <button className={viewRequest.preset === 'closeup' ? 'active' : ''} onClick={() => flyTo('closeup')}>
             {scene.presetLabels.closeup}
           </button>
+        </div>
+        <span className="city-dock-divider" aria-hidden="true" />
+        <div className="city-dock-group">
           <button
             className={autoOrbit ? 'active' : ''}
             aria-pressed={autoOrbit}
@@ -2904,6 +3069,7 @@ const City = memo(function City({lowQuality, reducedMotion}: {lowQuality: boolea
         <CorridorBadgeProjector anchor={eventSummary && !hudHidden ? eventSummary.anchor : null} targetRef={eventBadgeRef} />
         <NavigationRoute reducedMotion={reducedMotion} />
         <SelectedVehicleVisuals reducedMotion={reducedMotion} badgeRef={vehicleBadgeRef} />
+        <MapFocusBeacon reducedMotion={reducedMotion} />
         <CameraRig viewRequest={viewRequest} presets={scene.cameraPresets} mapId={mapId} reducedMotion={reducedMotion} />
         <PostProcessing lowQuality={lowQuality} />
       </Canvas>

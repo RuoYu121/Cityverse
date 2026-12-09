@@ -14,66 +14,63 @@ const number = (value: number) => value.toFixed(1);
 const percent = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)}%`;
 
 function QueueChart({ pair, time, prediction, revealed }: { pair: Pair; time: number; prediction: number; revealed: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!context) return;
-    const { width, height } = context.canvas;
-    const left = 52, right = width - 18, top = 17, bottom = height - 38;
-    const end = time + forecastHorizon;
-    const from = Math.max(0, time - 32);
-    const x = (value: number) => left + ((value - from) / (end - from)) * (right - left);
-    const y = (value: number) => bottom - value / forecastLaneMeters * (bottom - top);
-    const threshold = forecastLaneMeters - queueTailTolerance;
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = '#2a3a40';
-    context.fillRect(x(time), top, right - x(time), bottom - top);
-    context.strokeStyle = '#68808a';
-    context.lineWidth = 1;
-    for (const level of [0, 10, threshold]) {
-      context.setLineDash(level === threshold ? [6, 4] : []);
-      context.beginPath();
-      context.moveTo(left, y(level));
-      context.lineTo(right, y(level));
-      context.stroke();
-      context.fillStyle = '#c6dee5';
-      context.font = '19px system-ui, sans-serif';
-      context.textAlign = 'right';
-      context.fillText(`${Math.round(level)} m`, left - 5, y(level) + 6);
+  const width = 680, height = 232;
+  const left = 52, right = width - 18, top = 16, bottom = height - 34;
+  const end = time + forecastHorizon;
+  const from = Math.max(0, time - 32);
+  const x = (value: number) => left + ((value - from) / Math.max(1, end - from)) * (right - left);
+  const y = (value: number) => bottom - (value / forecastLaneMeters) * (bottom - top);
+  const threshold = forecastLaneMeters - queueTailTolerance;
+
+  const tracePoints = (observations: ForecastObservation[], until: number) => {
+    const pts: string[] = [];
+    for (let second = from; second <= Math.min(observations.length - 1, until); second++) {
+      pts.push(`${x(second).toFixed(1)},${y(observations[second].queueMeters).toFixed(1)}`);
     }
-    function trace(observations: ForecastObservation[], color: string) {
-      context!.setLineDash([]);
-      context!.strokeStyle = color;
-      context!.lineWidth = 4;
-      context!.beginPath();
-      for (let second = from; second <= (revealed ? end : time); second++) {
-        const value = observations[second].queueMeters;
-        if (second === from) context!.moveTo(x(second), y(value));
-        else context!.lineTo(x(second), y(value));
-      }
-      context!.stroke();
-    }
-    trace(pair.reference.observations, referenceColor);
-    if (revealed) trace(pair.intervention.observations, interventionColor);
-    context.setLineDash([7, 5]);
-    context.lineWidth = 3;
-    context.strokeStyle = warningColor;
-    context.beginPath();
-    context.moveTo(x(time), y(prediction));
-    context.lineTo(right, y(prediction));
-    context.stroke();
-    context.setLineDash([]);
-    context.fillStyle = '#c6dee5';
-    context.textAlign = 'left';
-    context.fillText(`${from} s`, left, height - 10);
-    context.textAlign = 'center';
-    context.fillText(`${time} s`, x(time), height - 10);
-    context.textAlign = 'right';
-    context.fillText(`${end} s`, right, height - 10);
-  }, [pair, time, prediction, revealed]);
+    return pts.join(' ');
+  };
+  const refPts = tracePoints(pair.reference.observations, revealed ? end : time);
+  const refAreaPts = refPts ? `${x(from).toFixed(1)},${bottom} ${refPts} ${x(Math.min(pair.reference.observations.length - 1, revealed ? end : time)).toFixed(1)},${bottom}` : '';
+  const intPts = revealed ? tracePoints(pair.intervention.observations, end) : '';
+
   return <figure className="forecast-chart">
-    <canvas ref={canvas} width={660} height={242} role="img"
-      aria-label={`${time} 秒到 ${time + forecastHorizon} 秒的队列预测${revealed ? '与实际队列' : ''}`}/>
+    <svg
+      className="forecast-svg"
+      viewBox={`0 0 ${width} ${height}`}
+      role="img"
+      aria-label={`${time} 秒到 ${end} 秒的队列预测${revealed ? '与实际队列' : ''}`}
+    >
+      <defs>
+        <linearGradient id="forecastRefGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={referenceColor} stopOpacity="0.28"/>
+          <stop offset="100%" stopColor={referenceColor} stopOpacity="0.02"/>
+        </linearGradient>
+      </defs>
+      {/* Future horizon shaded window */}
+      <rect x={x(time)} y={top} width={Math.max(0, right - x(time))} height={bottom - top} fill="var(--forecast-horizon-bg)"/>
+      {/* Horizontal gridlevels */}
+      {[0, 10, threshold].map(level => <g key={level}>
+        <line
+          x1={left} y1={y(level)} x2={right} y2={y(level)}
+          stroke="var(--forecast-grid-line)"
+          strokeWidth={1}
+          strokeDasharray={level === threshold ? '5 4' : undefined}
+        />
+        <text x={left - 6} y={y(level) + 4} textAnchor="end" className="forecast-axis-label">{Math.round(level)} m</text>
+      </g>)}
+      {/* Reference & Intervention area / curves */}
+      {refAreaPts && <polygon points={refAreaPts} fill="url(#forecastRefGrad)"/>}
+      {refPts && <polyline fill="none" stroke={referenceColor} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" points={refPts}/>}
+      {intPts && <polyline fill="none" stroke={interventionColor} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" points={intPts}/>}
+      {/* Predicted peak line & current time marker */}
+      <line x1={x(time)} y1={y(prediction)} x2={right} y2={y(prediction)} stroke={warningColor} strokeWidth={2.2} strokeDasharray="6 4"/>
+      <line x1={x(time)} y1={top} x2={x(time)} y2={bottom} stroke="var(--forecast-now-line)" strokeWidth={1.2} strokeDasharray="3 3"/>
+      <circle cx={x(time)} cy={y(prediction)} r={4} fill={warningColor}/>
+      {/* Time ticks */}
+      <text x={left} y={height - 10} textAnchor="start" className="forecast-axis-label">{from} s</text>
+      <text x={x(time)} y={height - 10} textAnchor="middle" className="forecast-axis-label is-now">{time} s</text>
+      <text x={right} y={height - 10} textAnchor="end" className="forecast-axis-label">{end} s</text>
+    </svg>
     <figcaption><span style={{ color: referenceColor }}>原配时队列</span>
       {revealed && <span style={{ color: interventionColor }}>限流队列</span>}
       <span style={{ color: warningColor }}>预测峰值</span><span>灰虚线为回堵线</span></figcaption>
@@ -201,7 +198,7 @@ export default function CorridorForecastPanel() {
       <CorridorMap network={pair.network} frame={(side === 'A' ? pair.reference : pair.intervention).frames[time]} side={side} node={13}/>
       <p className="hint">同一批 {pair.demand.departures.length} 次出发。限流点 {model.meter.outgoing}，每次 {model.meter.holdSeconds} 秒。
         本例实际限制 {pair.intervention.metrics.meteredVehicles} 辆车的放行。</p>
-      <div className="table-scroll"><table aria-label="处置对照"><thead><tr><th>240 秒内</th><th>原配时</th><th>预警限流</th></tr></thead>
+      <div className="table-scroll"><table aria-label="处置对照" className="html-metric-table"><thead><tr><th>240 秒内</th><th>原配时</th><th>预警限流</th></tr></thead>
         <tbody>{([
           ['回堵时长（秒）', 'spillbackSeconds'], ['完成车辆', 'completed'], ['未完成车辆', 'unfinished'],
           ['支路停车等待（车秒）', 'sideWaitSeconds'],

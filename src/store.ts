@@ -1,6 +1,6 @@
 import {create} from 'zustand';
 import {Simulation,clearSimulationCaches,type Car,type Mode,type Reroute,type Scenario} from './simulation';
-import {activeHeroNode,activeHeroRoad,activeIncidentRoads,setActiveNetwork} from './network';
+import {activeHeroNode,activeHeroRoad,activeIncidentRoads,nodes,setActiveNetwork} from './network';
 import type {MapId} from './maps/types';
 import {clearRoutePolylineCache} from './routeGeometry';
 import {advanceDayClock, DAY_CYCLE_SECONDS, INITIAL_HOUR, type DaylightMode} from './dayCycle';
@@ -12,6 +12,18 @@ export type ActiveDemoInfo = {
   subtitle: string;
   focusRoad?: string;
   focusNode?: number;
+};
+
+export type MapFocusPulse = {
+  x: number;
+  z: number;
+  color: string;
+  nonce: number;
+};
+
+export type UiSyncPulse = {
+  panel: 'vehicle' | 'junction' | 'event' | 'route';
+  nonce: number;
 };
 
 export type CameraFocusRequest = {
@@ -59,6 +71,8 @@ type State = {
   junctionCardOpen: boolean;
   activeDemo: ActiveDemoInfo | null;
   cameraTargetRequest: CameraFocusRequest | null;
+  mapFocusPulse: MapFocusPulse | null;
+  uiSyncPulse: UiSyncPulse | null;
   advance: (seconds: number) => void;
   advanceDay: (seconds: number) => void;
   selectVehicle: (id: number | null) => void;
@@ -78,6 +92,10 @@ type State = {
   setActiveDemo: (demo: ActiveDemoInfo | null) => void;
   setMap: (mapId: MapId) => void;
   focusCamera: (pos: [number, number, number], target: [number, number, number]) => void;
+  pulseMapAt: (x: number, z: number, color?: string) => void;
+  focusNodeIn3D: (nodeId: number, color?: string, selectNode?: boolean) => void;
+  focusRoadIn3D: (roadKey: string, color?: string) => void;
+  focusRouteIn3D: (path: number[]) => void;
   reset: (scenario: Scenario) => void;
   setMode: (mode: Mode) => void;
   tick: () => void;
@@ -115,6 +133,7 @@ export const useCity = create<State>((set, get) => ({
   theaterMode: false, hudHidden: false, autoOrbit: false,
   timelapse: false, spawnMode: false, spawnStart: null, heatmap3D: false,
   recordingFrame169: false, junctionCardOpen: false, activeDemo: null, cameraTargetRequest: null,
+  mapFocusPulse: null, uiSyncPulse: null,
   advance(seconds) {
     const s = get();
     if (!s.running) return;
@@ -138,7 +157,11 @@ export const useCity = create<State>((set, get) => ({
   selectVehicle(id) {
     const {sim} = get();
     const car = id === null ? undefined : sim.cars.find(c => c.id === id);
-    set({inspection: car ? inspect(sim, car) : null, following: false});
+    set(s => ({
+      inspection: car ? inspect(sim, car) : null,
+      following: false,
+      uiSyncPulse: car ? {panel: 'vehicle', nonce: (s.uiSyncPulse?.nonce ?? 0) + 1} : s.uiSyncPulse,
+    }));
   },
   setFollowing(following) {
     const car = selectedVehicle(get());
@@ -208,6 +231,60 @@ export const useCity = create<State>((set, get) => ({
     cameraTargetRequest: {pos, target, nonce: (s.cameraTargetRequest?.nonce ?? 0) + 1},
     autoOrbit: false,
   })),
+  pulseMapAt: (x, z, color = '#0ea5e9') => set(s => ({
+    mapFocusPulse: {x, z, color, nonce: (s.mapFocusPulse?.nonce ?? 0) + 1},
+  })),
+  focusNodeIn3D: (nodeId, color = '#0ea5e9', selectNode = true) => {
+    const n = nodes[nodeId];
+    if (!n) return;
+    set(s => ({
+      ...(selectNode ? {selected: nodeId} : {}),
+      cameraTargetRequest: {
+        pos: [n.x + 56, 62, n.z + 72],
+        target: [n.x, 4, n.z],
+        nonce: (s.cameraTargetRequest?.nonce ?? 0) + 1,
+      },
+      mapFocusPulse: {x: n.x, z: n.z, color, nonce: (s.mapFocusPulse?.nonce ?? 0) + 1},
+      autoOrbit: false,
+    }));
+  },
+  focusRoadIn3D: (roadKey, color = '#f59e0b') => {
+    const [aId, bId] = roadKey.split('-').map(Number);
+    const a = nodes[aId];
+    const b = nodes[bId];
+    if (!a || !b) return;
+    const cx = (a.x + b.x) / 2;
+    const cz = (a.z + b.z) / 2;
+    set(s => ({
+      selectedRoad: roadKey,
+      cameraTargetRequest: {
+        pos: [cx + 58, 66, cz + 74],
+        target: [cx, 3, cz],
+        nonce: (s.cameraTargetRequest?.nonce ?? 0) + 1,
+      },
+      mapFocusPulse: {x: cx, z: cz, color, nonce: (s.mapFocusPulse?.nonce ?? 0) + 1},
+      autoOrbit: false,
+    }));
+  },
+  focusRouteIn3D: path => {
+    if (path.length < 2) return;
+    const pts = path.map(id => nodes[id]).filter(Boolean);
+    if (!pts.length) return;
+    const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x));
+    const minZ = Math.min(...pts.map(p => p.z)), maxZ = Math.max(...pts.map(p => p.z));
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    const span = Math.max(85, Math.hypot(maxX - minX, maxZ - minZ));
+    const end = pts[pts.length - 1];
+    set(s => ({
+      cameraTargetRequest: {
+        pos: [cx + span * 0.48, Math.min(280, span * 0.68), cz + span * 0.62],
+        target: [cx, 4, cz],
+        nonce: (s.cameraTargetRequest?.nonce ?? 0) + 1,
+      },
+      mapFocusPulse: {x: end.x, z: end.z, color: '#0d9488', nonce: (s.mapFocusPulse?.nonce ?? 0) + 1},
+      autoOrbit: false,
+    }));
+  },
   reset(scenario) {
     const old = get().sim;
     const sim = new Simulation(scenario, old.mode, old.initialSeed, old.routing);

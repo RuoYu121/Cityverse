@@ -1,5 +1,6 @@
 import {Component, lazy, memo, Suspense, useEffect, useState, type ReactNode} from 'react';
 import {useShallow} from 'zustand/react/shallow';
+import {dayAtmosphere, dayState} from './dayCycle';
 import {applySimScene} from './demoScenePresets';
 import EventPanel from './EventPanel';
 import DemoScenes from './DemoScenes';
@@ -42,6 +43,18 @@ function Header({onReset}: {onReset: () => void}) {
   const clock = [Math.floor(elapsed/60), elapsed%60].map(n => String(n).padStart(2,'0')).join(':');
   const subtitle = getNetworkMeta(mapId).subtitle;
   return <header className="clean-header"><div className="brand"><span className="logo">C<span>V</span></span><div><h1>CITYVERSE</h1><p>{subtitle}</p></div></div>
+    <div className="map-switcher" role="group" aria-label="城市地图切换">
+      {(['zhujiang', 'organic'] as MapId[]).map(id => (
+        <button
+          key={id}
+          className={mapId === id ? 'active' : ''}
+          aria-pressed={mapId === id}
+          onClick={() => useCity.getState().setMap(id)}
+        >
+          {id === 'zhujiang' ? '🌆 广州珠江新城 CBD' : '🏝 经典滨海岛城'}
+        </button>
+      ))}
+    </div>
     <div className="header-right"><div className="status"><i/> {running?'仿真运行':'仿真暂停'} <b>{clock}</b></div>
       <div className="controls"><button className="run-button" onClick={()=>useCity.setState({running:!running})}>{running?'Ⅱ 暂停':'▷ 继续'}</button>
         <select aria-label="仿真速度" value={rate} onChange={e=>useCity.setState({rate:+e.target.value})}><option value={1}>1× 速度</option><option value={2}>2× 速度</option><option value={4}>4× 速度</option></select>
@@ -128,7 +141,27 @@ function useMetricSample() {
 function TrafficMetrics() {
  const m = useMetricSample();
  const source = useCity(s => s.replay ? "replay" : "live");
- return <div className="clean-metrics" aria-label={source==="replay"?"回放交通指标":"实时交通指标"} data-traffic-source={source}>{[['在途车辆',m.count.toFixed(0),'辆','路网内'],['平均车速',m.speed.toFixed(1),'km/h','含停车车辆'],['平均等待',m.wait.toFixed(1),'秒',`${m.completed} 辆已完成 · 含入口等待`]].map(([label,value,unit,note])=><div className="clean-metric" key={label}><span>{label}</span><strong>{value}<em>{unit}</em></strong><small>{note}</small></div>)}</div>;
+ const heatmap3D = useCity(s => s.heatmap3D);
+ const focusBusiest = () => {
+   const state = useCity.getState();
+   const best = nodes.reduce((acc, n) => {
+     const q = state.sim.queues(n.id);
+     const tot = q[0] + q[1];
+     return tot > acc.tot ? {id: n.id, tot} : acc;
+   }, {id: state.selected, tot: -1});
+   state.focusNodeIn3D(best.id, '#f59e0b');
+ };
+ return <div className="clean-metrics" aria-label={source==="replay"?"回放交通指标":"实时交通指标"} data-traffic-source={source}>
+   <button type="button" className={`clean-metric is-interactive${heatmap3D ? ' is-active-card' : ''}`} onClick={() => useCity.getState().setHeatmap3D(!heatmap3D)} title="点击切换 3D 拥堵热力图">
+     <span>在途车辆 <small className="metric-cue">🔥 点击显隐热力</small></span><strong>{m.count.toFixed(0)}<em>辆</em></strong><small>路网内</small>
+   </button>
+   <button type="button" className="clean-metric is-interactive" onClick={focusBusiest} title="点击定位最繁忙路口">
+     <span>平均车速 <small className="metric-cue">🎯 点击定位繁忙口</small></span><strong>{m.speed.toFixed(1)}<em>km/h</em></strong><small>含停车车辆</small>
+   </button>
+   <button type="button" className="clean-metric is-interactive" onClick={focusBusiest} title="点击定位最拥堵路口">
+     <span>平均等待 <small className="metric-cue">🎯 点击定位排队口</small></span><strong>{m.wait.toFixed(1)}<em>秒</em></strong><small>{m.completed} 辆已完成 · 含入口等待</small>
+   </button>
+ </div>;
 }
 
 function DetailedData() {
@@ -142,7 +175,7 @@ function AdmissionHeads({approaches, live}: {approaches: AdmissionAttempt[]; liv
     <h4 className="admission-heading">距停止线 8 米内的各入口队首</h4>
     {approaches.length===0 ? <p className="hint">当前没有接近停止线的队首车辆。</p> :
       <ul className="admission-attempts">{approaches.map(attempt=><li key={attempt.vehicleId}>
-        {live ? <button onClick={()=>useCity.getState().selectVehicle(attempt.vehicleId)}>车辆 #{attempt.vehicleId}</button> : <span>车辆 #{attempt.vehicleId}</span>}
+        {live ? <button onClick={()=>{const st=useCity.getState();st.selectVehicle(attempt.vehicleId);st.focusNodeIn3D(st.selected,'#00e5ff',false);}}>车辆 #{attempt.vehicleId}</button> : <span>车辆 #{attempt.vehicleId}</span>}
         <span>{attempt.incoming} → {attempt.outgoing ?? '到达终点'} · {movementLabels[attempt.movement]} · {attempt.reason ? denialLabels[attempt.reason] : '当前可通行'}
           {attempt.outgoing && <small>出口 {attempt.outletVehicles} 辆 · 预留 {attempt.outletReservations} 辆</small>}
         </span>
@@ -172,6 +205,7 @@ function JunctionDiagnosticData() {
 function JunctionStatus() {
   const selected = useCity(s=>s.selected), sim = useCity(s=>s.sim);
   const frame = useCity(s=>s.replay?.frame);
+  const uiSyncPulse = useCity(s=>s.uiSyncPulse);
   useCity(s=>s.replay ? 0 : s.revision);
   const [open,setOpen] = useState(false);
   const signal = frame?.signals[selected] ?? sim.signals[selected];
@@ -182,8 +216,18 @@ function JunctionStatus() {
     }
   }
   const phase = signal.clearance>0?'全红清空':signal.yellow>0?'黄灯':signal.axis===0?'A 组绿灯':'B 组绿灯';
-  return <div className="sidebar-block junction-block" data-traffic-source={frame?"replay":"live"}>
-    <div className="side-heading"><span className="side-icon">◉</span><div><h3>{frame?'回放路口状态':'路口状态'}</h3><small>从地图或路口列表选择</small></div></div>
+  const synced = uiSyncPulse?.panel === 'junction';
+  return <div key={synced ? `j-${uiSyncPulse.nonce}` : 'j-idle'} className={`sidebar-block junction-block${synced ? ' is-synced-flash' : ''}`} data-traffic-source={frame?"replay":"live"}>
+    <div className="side-heading">
+      <span className="side-icon">◉</span>
+      <div><h3>{frame?'回放路口状态':'路口状态'}</h3><small>从地图或列表点选同步定位</small></div>
+      <button type="button" className="mini-focus-btn" onClick={() => useCity.getState().focusNodeIn3D(selected, '#0ea5e9')}>🎯 定位</button>
+    </div>
+    <label className="junction-select-row">切换路口
+      <select aria-label="选择路口" value={selected} onChange={e => useCity.getState().focusNodeIn3D(+e.target.value, '#0ea5e9')}>
+        {names.map((n, i) => <option value={i} key={i}>{n}</option>)}
+      </select>
+    </label>
     <div className="junction-name">{names[selected]} <span>{phase}</span></div>
     <div className="queue-line"><span>A 组排队 <b>{queues[0]}</b></span><span>B 组排队 <b>{queues[1]}</b></span></div>
     <p className="hint">{signal.reason} · {frame ? `回放 ${frame.time} 秒` : sim.occupied(selected) ? '路口有车通行' : '路口空闲'}</p>
@@ -333,6 +377,21 @@ export default function App() {
    return () => clearInterval(id);
  }, []);
 
+ const dayElapsed = useCity(s => s.dayElapsed);
+ const daylightMode = useCity(s => s.daylightMode);
+ const day = dayState(dayElapsed, daylightMode);
+ const atm = dayAtmosphere(day.hour);
+ const atmosphere: 'day' | 'dusk' | 'night' =
+   daylightMode === 'night' || atm.nightLights > 0.52
+     ? 'night'
+     : daylightMode === 'day' || atm.golden < 0.28
+       ? 'day'
+       : 'dusk';
+
+ useEffect(() => {
+   document.body.dataset.atmosphere = atmosphere;
+ }, [atmosphere]);
+
  function reset(scenario: Scenario) {
    useCity.getState().reset(scenario);
    setRouteTime(null);
@@ -341,6 +400,7 @@ export default function App() {
    const weights = sim.planningWeights();
    const results = [searchRoute(start,end,weights,'astar'), searchRoute(start,end,weights,'dijkstra')];
    useCity.setState({route:results[0].path});
+   if(results[0].path.length>=2)useCity.getState().focusRouteIn3D(results[0].path);
    setRouteSnapshot({start,end,time:sim.time,weights,results,routing:sim.routing});
    setRouteTime(sim.time);
  }
@@ -348,30 +408,13 @@ export default function App() {
    setStart(path[0]);
    setEnd(path[path.length - 1]);
    useCity.setState({route:path});
+   if(path.length>=2)useCity.getState().focusRouteIn3D(path);
    setRouteSnapshot(null);
    setRouteTime(time);
  }
 
- return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion}>
+ return <div className={`app clean-app${theaterMode?' theater-mode':''}${hudHidden?' hud-hidden':''}`} data-reduced-motion={reducedMotion} data-atmosphere={atmosphere}>
   <Header onReset={()=>reset(sim.scenario)}/>
-  <div className="clean-heading">
-    <div><span className="eyebrow">CITY OPERATIONS / 城市运行</span><h2>{mapMeta.headingTitle}<span>。</span></h2></div>
-    <div className="heading-actions">
-      <div className="map-switcher" role="group" aria-label="城市地图切换">
-        {(['zhujiang', 'organic'] as MapId[]).map(id => (
-          <button
-            key={id}
-            className={mapId === id ? 'active' : ''}
-            aria-pressed={mapId === id}
-            onClick={() => useCity.getState().setMap(id)}
-          >
-            {id === 'zhujiang' ? '🌆 广州珠江新城 CBD' : '🏝 经典滨海岛城'}
-          </button>
-        ))}
-      </div>
-      <p>{mapMeta.headingSub}</p>
-    </div>
-  </div>
   <div className="clean-workspace">
    <div className="city-column">
     <div className="city-topline"><div className="city-title"><span className="live-dot"/><h3>{mapMeta.label} · 实时视图</h3><span className="subtle">{nodes.length} 个路口 · {edges.length / 2} 条双向道路</span></div>
@@ -383,8 +426,8 @@ export default function App() {
    </div>
    <aside className="clean-sidebar">
     {replaying && <p className="hint">路径规划、车辆检查、交通事件和控制设置仍操作实时仿真。</p>}
-    <div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起点与终点</small></div></div><div className="route-fields"><label>起点<select value={start} onChange={e=>{setStart(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label><label>终点<select value={end} onChange={e=>{setEnd(+e.target.value);useCity.setState({route:[]});setRouteTime(null);}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
-     {routeSnapshot&&routeTime===routeSnapshot.time&&start===routeSnapshot.start&&end===routeSnapshot.end&&<RouteComparison snapshot={routeSnapshot} onShow={path=>useCity.setState({route:path})}/>}
+    <div className="sidebar-block"><div className="side-heading"><span className="side-icon">↗</span><div><h3>路径规划</h3><small>选择起终点即时交互定位</small></div></div><div className="route-fields"><label>起点<select value={start} onChange={e=>{const id=+e.target.value;setStart(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#0ea5e9');}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label><label>终点<select value={end} onChange={e=>{const id=+e.target.value;setEnd(id);useCity.setState({route:[]});setRouteTime(null);if(nodes[id])useCity.getState().pulseMapAt(nodes[id].x,nodes[id].z,'#10b981');}}>{names.map((n,i)=><option value={i} key={i}>{n}</option>)}</select></label></div><button className="primary route-button" onClick={plan}>计算推荐路线 <span>↗</span></button>{routeTime!==null&&<div className="route-info"><strong>{route.length?`${routeDistance(route).toFixed(0)} m`:'无法到达'}</strong><span>{route.length===1?'起终点相同':route.length?`${route.length-1} 段道路`:'暂无可达路径'}</span><p>{routeTime.toFixed(1)} 秒时的路况快照，路况变化后可重新计算。</p></div>}
+     {routeSnapshot&&routeTime===routeSnapshot.time&&start===routeSnapshot.start&&end===routeSnapshot.end&&<RouteComparison snapshot={routeSnapshot} onShow={path=>{useCity.setState({route:path});useCity.getState().focusRouteIn3D(path);}}/>}
     <LatestReroute onShow={showRoute}/>
     </div>
     <VehicleInspection onShow={showRoute}/>

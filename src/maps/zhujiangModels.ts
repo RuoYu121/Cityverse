@@ -1,6 +1,6 @@
 import {computeParcels, type Surface} from '../cityLayout';
 import type {Kind, Part} from '../cityModels';
-import {centroid, insetPolygon, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
+import {centroid, chamferPolygon, insetPolygon, pointInPolygon, polygonArea, segmentDistance, type FittedSite} from '../geometry';
 import type {Point} from '../network';
 import {
   HUACHENG_LAWNS_WORLD,
@@ -421,7 +421,8 @@ export function buildZhujiangScene(): CitySceneData {
   const LAWN_TONES = ['#5e8f5f', '#659462', '#5b8a5e', '#699765'];
   const SHRUB_TONES = ['#477b4d', '#588c58', '#6e9b63', '#d4885a', '#d46a82'];
   for (let i = 0; i < HUACHENG_LAWNS_WORLD.length; i++) {
-    const lawn = HUACHENG_LAWNS_WORLD[i];
+    const rawLawn = HUACHENG_LAWNS_WORLD[i];
+    const lawn = chamferPolygon(rawLawn, 3.8, 4);
     // Strictly layered +0.05m above promenade paving (0.52) with softened botanical color & stone coping
     citySurfaces.push({points: lawn, top: 0.57, depth: 0.11, color: LAWN_TONES[i % LAWN_TONES.length], kind: 'grass'});
     const lc = centroid(lawn);
@@ -487,23 +488,24 @@ export function buildZhujiangScene(): CitySceneData {
   }
 
   for (let idx = 0; idx < HUACHENG_POOLS_WORLD.length; idx++) {
-    const pool = HUACHENG_POOLS_WORLD[idx];
+    const rawPool = HUACHENG_POOLS_WORLD[idx];
+    const pool = chamferPolygon(rawPool, 2.2, 3);
     // Strictly +0.10m above lawns (0.57) -> zero Z-fighting
     citySurfaces.push({points: pool, top: 0.67, depth: 0.14, color: '#1e7b94', kind: 'water'});
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i];
       const b = pool[(i + 1) % pool.length];
       line(a, b, 1.0, 0.2, 0.69, '#e0d9c9');
-      if (i % 2 === 0) {
+      if (i % 4 === 0) {
         const mx = (a.x + b.x) / 2;
         const mz = (a.z + b.z) / 2;
         bollard(mx + (i === 0 ? -1.4 : 1.4), mz);
       }
     }
-    const cx = (pool[0].x + pool[2].x) / 2;
-    const cz = (pool[0].z + pool[2].z) / 2;
-    const pw = Math.hypot(pool[1].x - pool[0].x, pool[1].z - pool[0].z);
-    const pd = Math.hypot(pool[2].x - pool[1].x, pool[2].z - pool[1].z);
+    const cx = (rawPool[0].x + rawPool[2].x) / 2;
+    const cz = (rawPool[0].z + rawPool[2].z) / 2;
+    const pw = Math.hypot(rawPool[1].x - rawPool[0].x, rawPool[1].z - rawPool[0].z);
+    const pd = Math.hypot(rawPool[2].x - rawPool[1].x, rawPool[2].z - rawPool[1].z);
     glowCool(cx, 0.69, cz, Math.max(1.6, pw * 0.45), 0.05, Math.max(2.0, pd * 0.65), '#7cf0f6');
     fountainCluster(cx, cz, idx === 2 ? 1.15 : 0.88);
     // Warm timber viewing bridge & side rails across the grand pools
@@ -547,10 +549,10 @@ export function buildZhujiangScene(): CitySceneData {
     const isHuachengPark = p.center.x > 110 && p.center.x < 225 && polygonArea(p.points) > 3600;
     const isTianheSchoolNorth = p.center.x > -155 && p.center.x < -5 && p.center.z > -185 && p.center.z < -130;
 
-    if (p.curb.length) citySurfaces.push({points: p.curb, top: 0.44, depth: 0.34, color: '#bcb9a8', kind: 'paving'});
+    if (p.curb.length) citySurfaces.push({points: chamferPolygon(p.curb, 3.6, 3), top: 0.44, depth: 0.34, color: '#bcb9a8', kind: 'paving'});
     if (p.interior.length) {
       citySurfaces.push({
-        points: p.interior,
+        points: chamferPolygon(p.interior, 3.0, 3),
         top: isHuachengPark || isTianheSchoolNorth ? 0.52 : 0.56,
         depth: 0.12,
         color: isHuachengPark ? '#d2cbb9' : isTianheSchoolNorth ? '#cbc4b2' : '#b2b1a3',
@@ -707,7 +709,7 @@ export function buildZhujiangScene(): CitySceneData {
             ),
         )
       ) {
-        citySurfaces.push({points: pad, top: 0.61, depth: 0.09, color: '#61935f', kind: 'grass'});
+        citySurfaces.push({points: chamferPolygon(pad, 2.4, 3), top: 0.61, depth: 0.09, color: '#61935f', kind: 'grass'});
       }
       if (roadClear(p.center, 3.3)) {
         stone(cx, 0.84, cz, 8.4, 0.42, 8.4, C.champagne, 0.25);

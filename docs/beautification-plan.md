@@ -253,3 +253,12 @@
 - [x] **半透明贴地实线车辆轨迹 (`src/City.tsx`)**：彻底移除 `GrowingGpuRibbon` 上的 4 颗流光球点（`beadRef`），加宽并贴合路面（`halfWidth = 1.65m, y = 0.285m`）配合 `polygonOffset` 渲染平滑柔边的半透明青色实线光带，保留 `easeOutExpo` 非线性前向生长与点击空白平滑淡出
 - [x] **新增单测并全量通过构建/回归/浏览器验收 (`src/zhujiangMap.test.ts`)**：验证在 `zhujiang` 激活状态下走廊试点与高密车流运行正常，`npm test` 全部 **16 文件 138 项通过**，浏览器实景截图检查 0 报错
 - [x] **Git 阶段保存**：提交 Phase 8.5 快照并同步至 `10.40.12.22`
+
+### Phase 9：稳定阴影、全矢量实验图与 HTML 遥测表、首次必中选车实线轨迹、区块倒角及昼夜协调交互工作台（已完成）
+- [x] **消除切换演示模式时的阴影闪烁与不自然移位 (`src/City.tsx` / `src/demoScenePresets.ts`)**：`Lighting` 中锁定正交阴影框中心于 `(0, 0, 0)` 与固定地图覆盖半径（珠江 `320m` / 岛城 `210m`），改为对单位太阳方向向量平滑差值，消除切换镜头/模式时的阴影斜移与泳动闪烁；`peak`/`closure`/`incident` 演示保留当前昼夜时刻，避免光照突跳
+- [x] **修复车辆点击未触发与鲜明贴地半透明实线轨迹 (`src/City.tsx`)**：下压 `RoadHitTargets`（`y = 0.225, h = 0.03`）并为每台在途车辆建立隐形加宽碰撞盒代理（`hitProxyRef`），确保俯视/全景一击即中；`buildRibbonGeometry` 分段加密点集并抬升至 `y = 0.40m`（启用 `polygonOffset`），由 `closestRouteFraction` 计算当前车辆进度 `uCarU`，仅用纯着色器渲染高亮半透明青色实线光带向前线性平滑生长（零流光点球）
+- [x] **走廊试点与 20 秒回堵预测升级为高清矢量 SVG + 交互式 HTML 表格 (`src/CorridorPilotPanel.tsx` / `src/CorridorForecastPanel.tsx` / `src/style.css`)**：彻底替换模糊低分位图 `<canvas>` 为自适应矢量 `<svg class="corridor-svg">` 与 `<svg class="forecast-svg">`，补充可点击 `.corridor-node-card` 路口遥测卡片及带进度对比条的 `.html-metric-table`
+- [x] **城市街区、路缘与公园水系建筑级倒角 (`src/geometry.ts` / `src/maps/zhujiangModels.ts` / `src/cityModels.ts` / `src/City.tsx`)**：新增 `chamferPolygon()`（二次贝塞尔内切圆角，不侵占路网净距）应用于珠江新城/岛城地坪、花城广场草坪与镜面水池，并在 `SurfaceBatch` 中为 `paving` 与 `grass` 添加顶缘微倒角
+- [x] **昼夜随动工作台配色重构 & 全链路外围-三维双向联动 (`src/store.ts` / `src/App.tsx` / `src/DemoScenes.tsx` / `src/EventPanel.tsx` / `src/VehicleInspection.tsx` / `src/TrafficTrend.tsx` / `src/style.css`)**：随城市时刻无缝切换浅雾瓷日景/暮色琥珀/深夜海岸玻璃三套和谐主题；整合顶部精简导航与地图切换器，拆分为不遮挡天际线的左上角轻量时钟胶囊（`.city-hud-top-left`）与底部居中单行操作坞（`.city-hud-bottom-dock`）；外围所有演示按钮、KPI 指标卡、路径规划、路口定位、车辆队列与事件时间线均双向联动三维运镜与地面同心定位光环（`MapFocusBeacon` / `.is-synced-flash`）
+- [x] **单测、远端构建与浏览器实景验收**：新增 `chamferPolygon` 与 `focusNodeIn3D`/`focusRoadIn3D` 单测（`npm test` 全部 16 文件 **139 项全绿**，`npm run build` 4.12s 通过），浏览器覆盖日景/暮色/夜景/封路/倒角俯视/直点车辆轨迹/`🔬 走廊试点` 与 `📈 回堵预测` SVG，0 报错通过
+- [x] **Git 阶段保存**：提交 Phase 9 快照并安全同步 `.git` 至 `10.40.12.22`

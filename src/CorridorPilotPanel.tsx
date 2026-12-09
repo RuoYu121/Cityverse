@@ -8,53 +8,91 @@ type Side = 'A' | 'B';
 type WorkerMessage = { type: 'progress'; done: number; total: number }
   | { type: 'done'; result: CorridorPilotResult } | { type: 'error'; message: string };
 
-export function CorridorMap({ network, frame, side, node }: {
-  network: CorridorNetworkData; frame: ReplayFrame; side: Side; node: number;
+export function CorridorMap({ network, frame, side, node, onSelectNode }: {
+  network: CorridorNetworkData; frame: ReplayFrame; side: Side; node: number; onSelectNode?: (id: number) => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const drawing = canvas.current;
-    const context = drawing?.getContext('2d');
-    if (!drawing || !context) return;
-    const { nodes, edges } = network;
-    const minX = Math.min(...nodes.map(point => point.x)), maxX = Math.max(...nodes.map(point => point.x));
-    const minZ = Math.min(...nodes.map(point => point.z)), maxZ = Math.max(...nodes.map(point => point.z));
-    const scale = Math.min((drawing.width - 64) / Math.max(1, maxX - minX), (drawing.height - 68) / Math.max(1, maxZ - minZ));
-    function project(x: number, z: number): [number, number] {
-      return [(x - (minX + maxX) / 2) * scale + drawing!.width / 2, (z - (minZ + maxZ) / 2) * scale + drawing!.height / 2];
-    }
-    context.clearRect(0, 0, drawing.width, drawing.height);
-    context.lineCap = 'round';
-    for (const edge of edges) {
+  const { nodes, edges } = network;
+  const W = 720, H = 260;
+  const minX = Math.min(...nodes.map(point => point.x)), maxX = Math.max(...nodes.map(point => point.x));
+  const minZ = Math.min(...nodes.map(point => point.z)), maxZ = Math.max(...nodes.map(point => point.z));
+  const scale = Math.min((W - 88) / Math.max(1, maxX - minX), (H - 80) / Math.max(1, maxZ - minZ));
+  const project = (x: number, z: number): [number, number] => [
+    (x - (minX + maxX) / 2) * scale + W / 2,
+    (z - (minZ + maxZ) / 2) * scale + H / 2,
+  ];
+  const carColor = side === 'A' ? '#10b981' : '#8b5cf6';
+
+  return <svg
+    className="corridor-svg"
+    viewBox={`0 0 ${W} ${H}`}
+    role="img"
+    aria-label={`策略 ${side}，${frame.time} 秒的三路口走廊`}
+    data-time={frame.time}
+    data-side={side}
+  >
+    {/* Background road bed silhouettes */}
+    {edges.filter(e => e.from < e.to).map(edge => {
       const [a, b] = edge.line;
-      const offsetX = (b.z - a.z) * 1.4 / edge.length;
-      const offsetZ = (b.x - a.x) * 1.4 / edge.length;
+      const [x1, y1] = project(a.x, a.z);
+      const [x2, y2] = project(b.x, b.z);
+      return <line key={`bed-${edge.id}`} className="corridor-road-bed" x1={x1} y1={y1} x2={x2} y2={y2}/>;
+    })}
+
+    {/* Directional lane status strokes */}
+    {edges.map(edge => {
+      const [a, b] = edge.line;
+      const ox = (b.z - a.z) * 1.5 / edge.length;
+      const oz = (b.x - a.x) * 1.5 / edge.length;
+      const [x1, y1] = project(a.x - ox, a.z + oz);
+      const [x2, y2] = project(b.x - ox, b.z + oz);
       const active = frame.events[edge.id] === 'hold';
-      context.strokeStyle = active ? '#fbbb77' : (frame.queues[edge.id] ?? 0) > 0 ? '#72c3ce' : '#355662';
-      context.lineWidth = active ? 6 : 3;
-      context.beginPath();
-      context.moveTo(...project(a.x - offsetX, a.z + offsetZ));
-      context.lineTo(...project(b.x - offsetX, b.z + offsetZ));
-      context.stroke();
-    }
-    context.textAlign = 'center';
-    context.font = '22px system-ui, sans-serif';
-    for (const point of nodes.filter(point => frame.junctions[point.id])) {
-      const [x, y] = project(point.x, point.z);
-      context.fillStyle = point.id === node ? '#d9f0f0' : '#98bfc6';
-      context.beginPath();
-      context.arc(x, y, point.id === node ? 7 : 5, 0, Math.PI * 2);
-      context.fill();
-      context.fillText(String(point.id), x, y - 16);
-    }
-    context.fillStyle = side === 'A' ? '#bde4c5' : '#c0bcf3';
-    for (const { x, z } of frame.vehicles) {
-      const [px, py] = project(x, z);
-      context.fillRect(px - 3, py - 2, 6, 4);
-    }
-  }, [network, frame, side, node]);
-  return <canvas ref={canvas} width={720} height={280} role="img" aria-label={`策略 ${side}，${frame.time} 秒的三路口走廊`}
-    data-time={frame.time} data-side={side}/>;
+      const queued = (frame.queues[edge.id] ?? 0) > 0;
+      const stroke = active ? '#f59e0b' : queued ? '#0ea5e9' : 'var(--corridor-lane-idle)';
+      return <line
+        key={edge.id}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={stroke}
+        strokeWidth={active ? 5.5 : queued ? 3.8 : 2.6}
+        strokeLinecap="round"
+        opacity={active ? 0.96 : queued ? 0.9 : 0.72}
+      />;
+    })}
+
+    {/* Vehicles as crisp vector capsules */}
+    {frame.vehicles.map((v, idx) => {
+      const [px, py] = project(v.x, v.z);
+      return <rect
+        key={idx}
+        x={px - 3.8}
+        y={py - 2.3}
+        width={7.6}
+        height={4.6}
+        rx={2.2}
+        fill={carColor}
+        stroke="var(--corridor-car-stroke)"
+        strokeWidth={0.9}
+      />;
+    })}
+
+    {/* Interactive junction nodes */}
+    {nodes.filter(point => frame.junctions[point.id]).map(point => {
+      const [cx, cy] = project(point.x, point.z);
+      const selected = point.id === node;
+      return <g
+        key={point.id}
+        className={`corridor-svg-node${selected ? ' is-selected' : ''}`}
+        style={{ cursor: onSelectNode ? 'pointer' : 'default' }}
+        onClick={() => onSelectNode?.(point.id)}
+      >
+        {selected && <circle cx={cx} cy={cy} r={14} fill="none" stroke="var(--accent-primary)" strokeWidth={1.8} strokeDasharray="3 2"/>}
+        <circle cx={cx} cy={cy} r={selected ? 8.5 : 6.5} fill={selected ? 'var(--accent-primary)' : 'var(--corridor-node-fill)'} stroke="var(--corridor-node-stroke)" strokeWidth={1.6}/>
+        <text x={cx} y={cy - 17} textAnchor="middle" className="corridor-svg-label">{point.id} {point.name}</text>
+      </g>;
+    })}
+  </svg>;
 }
 
 function saveJson(filename: string, contents: unknown) {
@@ -159,6 +197,8 @@ export default function CorridorPilotPanel() {
 
   const frame = result?.runs[side].frames[time];
   const selectedJunction = frame?.junctions[node];
+  const maxWait = result ? Math.max(1, ...(['A', 'B'] as const).map(s => result.runs[s].frames[time].metrics.totalWait)) : 1;
+
   return <details
     id="corridor-pilot"
     ref={detailsRef}
@@ -170,7 +210,7 @@ export default function CorridorPilotPanel() {
       }
     }}
   >
-    <summary>三路口走廊</summary>
+    <summary>三路口走廊（矢量视图与对照表）</summary>
     <div className="replay-actions">
       <button onClick={run} disabled={busy || loading}>运行走廊案例</button>
       {busy && <button onClick={() => { stop(); setStatus('走廊运行已取消'); }}>取消运行</button>}
@@ -197,19 +237,55 @@ export default function CorridorPilotPanel() {
       <label className="corridor-timeline">走廊时间 <output>{time} 秒</output>
         <input aria-label="走廊时间" type="range" min={0} max={result.duration} value={time} onChange={event => setTime(+event.target.value)}/>
       </label>
-      <CorridorMap network={result.config.network} frame={frame} side={side} node={node}/>
-      <p className="hint">橙色标记阻塞请求窗，青色道路有低速车辆</p>
+      <CorridorMap network={result.config.network} frame={frame} side={side} node={node} onSelectNode={setNode}/>
+      <p className="hint">橙色标记阻塞请求窗，蓝色道路有低速车辆；点击 SVG 路口或下方卡片可切换监测节点</p>
+
+      {/* Interactive HTML Junction Telemetry Cards */}
+      <div className="corridor-node-cards">
+        {[11, 12, 13].map(id => {
+          const jName = result.config.network.nodes.find(pt => pt.id === id)?.name ?? String(id);
+          const j = frame.junctions[id];
+          const sig = frame.signals[id];
+          const phaseTxt = sig?.clearance > 0 ? '全红' : sig?.yellow > 0 ? '黄灯' : sig?.axis === 0 ? 'A 组绿' : 'B 组绿';
+          return <button
+            key={id}
+            type="button"
+            className={`corridor-node-card${node === id ? ' active' : ''}`}
+            onClick={() => setNode(id)}
+          >
+            <div className="corridor-node-card-top">
+              <strong>{id} {jName}</strong>
+              <span className="corridor-phase-badge">{phaseTxt}</span>
+            </div>
+            <small>{sig?.reason ?? '—'} · 受阻 {j ? j.blockedA + j.blockedB : 0} 辆</small>
+          </button>;
+        })}
+      </div>
+
       <div className="replay-actions">
         <label>检查路口<select aria-label="走廊路口" value={node} onChange={event => setNode(+event.target.value)}>
           {[11, 12, 13].map(id => <option key={id} value={id}>{id} {result.config.network.nodes.find(point => point.id === id)?.name}</option>)}
         </select></label>
         {selectedJunction && <p className="hint">{frame.signals[node].reason} · 下游受阻 {selectedJunction.blockedA + selectedJunction.blockedB} 辆</p>}
       </div>
-      <div className="table-scroll"><table aria-label="走廊策略对照">
+      <div className="table-scroll"><table aria-label="走廊策略对照" className="html-metric-table">
         <thead><tr><th>策略</th><th>完成</th><th>在途</th><th>入口等待</th><th>总等待（车·秒）</th></tr></thead>
-        <tbody>{(['A','B'] as const).map(item => {
+        <tbody>{(['A', 'B'] as const).map(item => {
           const m = result.runs[item].frames[time].metrics;
-          return <tr key={item}><th scope="row">{item}</th><td>{m.completed}</td><td>{m.count}</td><td>{m.pending}</td><td>{m.totalWait.toFixed(1)}</td></tr>;
+          const pct = Math.min(100, Math.round((m.totalWait / maxWait) * 100));
+          const label = item === 'A' ? 'A · 容量感知' : (result.policies.B === 'pressure-v1' ? 'B · 压力评分' : 'B · 固定配时');
+          return <tr key={item} className={side === item ? 'is-active-row' : ''}>
+            <th scope="row">{label}</th>
+            <td><span className="metric-pill ok">{m.completed}</span></td>
+            <td>{m.count}</td>
+            <td>{m.pending}</td>
+            <td>
+              <div className="table-bar-cell">
+                <span>{m.totalWait.toFixed(1)}</span>
+                <i style={{ width: `${pct}%` }}/>
+              </div>
+            </td>
+          </tr>;
         })}</tbody>
       </table></div>
       <p className="hint">策略 {side} 出口恢复绿灯 {result.runs[side].release.greenAt ?? '—'} 秒</p>

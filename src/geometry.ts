@@ -11,6 +11,26 @@ export function insetPolygon(p:Point[],distance:number){
  const result=lines.map((line,i)=>{const prev=lines[(i+p.length-1)%p.length],den=prev.dx*line.dz-prev.dz*line.dx;if(Math.abs(den)<1e-7)return line.p;const t=((line.p.x-prev.p.x)*line.dz-(line.p.z-prev.p.z)*line.dx)/den;return{x:prev.p.x+prev.dx*t,z:prev.p.z+prev.dz*t};});
  return polygonArea(result)>20&&result.every(v=>Number.isFinite(v.x)&&Number.isFinite(v.z)&&pointInPolygon(v,p))?result:[];
 }
+/** Round convex polygon corners inward using quadratic Bézier fillets (preserves clearance). */
+export function chamferPolygon(points:Point[],radius:number,segments=3):Point[]{
+ if(points.length<3||radius<=0.05)return points;
+ const out:Point[]=[];
+ const n=points.length;
+ for(let i=0;i<n;i++){
+  const prev=points[(i-1+n)%n],curr=points[i],next=points[(i+1)%n];
+  const ux=prev.x-curr.x,uz=prev.z-curr.z,lu=Math.hypot(ux,uz);
+  const vx=next.x-curr.x,vz=next.z-curr.z,lv=Math.hypot(vx,vz);
+  if(lu<0.2||lv<0.2){out.push(curr);continue;}
+  const d=Math.min(radius,lu*0.34,lv*0.34);
+  const p1={x:curr.x+(ux/lu)*d,z:curr.z+(uz/lu)*d};
+  const p2={x:curr.x+(vx/lv)*d,z:curr.z+(vz/lv)*d};
+  for(let s=0;s<=segments;s++){
+   const t=s/segments,mt=1-t;
+   out.push({x:mt*mt*p1.x+2*mt*t*curr.x+t*t*p2.x,z:mt*mt*p1.z+2*mt*t*curr.z+t*t*p2.z});
+  }
+ }
+ return out;
+}
 export type FittedSite={x:number;z:number;angle:number;width:number;depth:number;corners:Point[]};
 export function fittedSite(p:Point[]):FittedSite|null{
  if(p.length<3)return null;let best:FittedSite|null=null;const centers=[centroid(p)],minX=Math.min(...p.map(v=>v.x)),maxX=Math.max(...p.map(v=>v.x)),minZ=Math.min(...p.map(v=>v.z)),maxZ=Math.max(...p.map(v=>v.z));

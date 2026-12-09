@@ -38,8 +38,9 @@ function focusCorridor(keys:string[],offset:[number,number,number]=[95,105,125])
 }
 
 export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
-  const {mapId,reset,setActiveDemo,focusCamera}=useCity.getState();
+  const {mapId,reset,setActiveDemo,focusCamera,pulseMapAt,dayElapsed,daylightMode}=useCity.getState();
   const presets=getCityScene(mapId).cameraPresets;
+  const heroNode=nodes[activeHeroNode];
   // Demo scenes are self-contained presets: every knob is set explicitly so the
   // scene never depends on settings left over from a previous session.
   if(id==='daily'){
@@ -49,15 +50,17 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
     useCity.setState({running:true,rate:1});
     setActiveDemo({id:'daily',title:'▶ 日常运行',subtitle:'自适应信号 + 潮汐需求，观察全城昼夜车流演化'});
     focusCamera(presets.perspective.pos,presets.perspective.target);
+    if(heroNode)pulseMapAt(heroNode.x,heroNode.z,'#10b981');
     return '日常运行已加载：自适应信号 + 潮汐需求，城市时间从 08:00 开始，全天约 5 分钟走完。';
   }
   if(id==='peak'){
     reset('peak');
     const sim=useCity.getState().sim;
     sim.mode='adaptive';sim.tidalDemand=false;
-    useCity.setState({running:true,rate:1,heatmap3D:true});
+    useCity.setState({running:true,rate:1,heatmap3D:true,dayElapsed,daylightMode});
     setActiveDemo({id:'peak',title:'▲ 晚高峰压力',subtitle:'发车密度 3.6× + 开启 3D 拥堵热力，观察自适应信号排队消散',focusNode:activeHeroNode});
     focusCamera(presets.closeup.pos,presets.closeup.target);
+    if(heroNode)pulseMapAt(heroNode.x,heroNode.z,'#f59e0b');
     return '晚高峰已加载：发车密度约为日常的 3.6 倍，观察自适应信号与排队消散。';
   }
   if(id==='closure'){
@@ -68,7 +71,7 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
       sim.addEvent({key,type:'closure',start:0,duration:240,speed:12});
     }
     const segmentCount=Math.max(1,Math.round(activeClosureCorridorRoads.length/2));
-    useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode});
+    useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode,dayElapsed,daylightMode});
     setActiveDemo({
       id:'closure',
       title:'⛔ 主干走廊联合封路',
@@ -77,6 +80,7 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
       focusNode:activeHeroNode,
     });
     focusCorridor(activeClosureCorridorRoads,mapId==='zhujiang'?[125,132,168]:[78,82,98]);
+    if(heroNode)pulseMapAt(heroNode.x,heroNode.z,'#f43f5e');
     return `联合封路已加载：${activeIncidentLabel}等 ${segmentCount} 段双向主干道同步封控 4 分钟，可在 3D/2D 视图观察路障与全网改道。`;
   }
   reset('normal');
@@ -89,7 +93,7 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
   }
   const warnSegs=1+Math.round(extraKeys.length/2);
   const allWarnKeys=[...activeIncidentRoads,...extraKeys];
-  useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode});
+  useCity.setState({running:true,rate:1,selectedRoad:activeHeroRoad,selected:activeHeroNode,dayElapsed,daylightMode});
   setActiveDemo({
     id:'incident',
     title:'⚠ 走廊预警限流',
@@ -98,12 +102,19 @@ export function applySimScene(id:'daily'|'peak'|'closure'|'incident'){
     focusNode:activeHeroNode,
   });
   focusCorridor(allWarnKeys,mapId==='zhujiang'?[118,126,162]:[76,80,96]);
+  if(heroNode)pulseMapAt(heroNode.x,heroNode.z,'#f59e0b');
   return `走廊限流已加载：${activeIncidentLabel}及周边 ${warnSegs} 段双向主干道联动限速生效，可在事件面板查看对照数据。`;
 }
 
 export function openLabSection(target:string){
   const id=target.replace(/^details#/,'');
-  useCity.setState(s=>({labOpen:true,labTarget:id,labTargetNonce:s.labTargetNonce+1}));
+  const heroNode=nodes[activeHeroNode];
+  useCity.setState(s=>({
+    labOpen:true,
+    labTarget:id,
+    labTargetNonce:s.labTargetNonce+1,
+    ...(heroNode?{mapFocusPulse:{x:heroNode.x,z:heroNode.z,color:'#0ea5e9',nonce:(s.mapFocusPulse?.nonce??0)+1}}:{}),
+  }));
   const tryScroll=(attempts:number)=>{
     const el=document.querySelector<HTMLElement>(target);
     if(el){

@@ -1,6 +1,6 @@
 import {nodes,edges,lanePoint,road,stopProgress,junctionRadii} from './network';
 import {parcels,surfaces,terrainOutline,shoreline,roadClear} from './cityLayout';
-import {pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
+import {chamferPolygon,pointInPolygon,segmentDistance,segmentsCross,type FittedSite} from './geometry';
 import {buildZhujiangScene} from './maps/zhujiangModels';
 import type {CitySceneData,MapId} from './maps/types';
 
@@ -244,8 +244,8 @@ function line(a:{x:number;z:number},b:{x:number;z:number},width:number,height:nu
 function square(x:number,z:number,side:number,angle:number){const c=Math.cos(angle),s=Math.sin(angle);return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dz])=>({x:x+(dx*c-dz*s)*side/2,z:z+(dx*s+dz*c)*side/2}));}
 function separated(a:{x:number;z:number}[],b:{x:number;z:number}[],gap=3){return !a.some(v=>pointInPolygon(v,b))&&!b.some(v=>pointInPolygon(v,a))&&a.every((v,i)=>b.every((w,j)=>segmentDistance(v,a[(i+1)%4],w,b[(j+1)%4])>gap));}
 for(const {parcel:p,kind} of districtSites){
- if(p.curb.length)citySurfaces.push({points:p.curb,top:.48,depth:.35,color:'#b7b9a4',kind:'paving'});
- if(p.interior.length)citySurfaces.push({points:p.interior,top:.6,depth:.14,color:kind==='park'||kind==='garden'?'#76936e':'#91a091',kind:kind==='park'||kind==='garden'?'grass':'paving'});
+ if(p.curb.length)citySurfaces.push({points:chamferPolygon(p.curb,3.0,3),top:.48,depth:.35,color:'#b7b9a4',kind:'paving'});
+ if(p.interior.length)citySurfaces.push({points:chamferPolygon(p.interior,2.4,3),top:.6,depth:.14,color:kind==='park'||kind==='garden'?'#76936e':'#91a091',kind:kind==='park'||kind==='garden'?'grass':'paving'});
  if(p.site)placeDistrict(kind,p.site,p.id);
  const occupied=p.site?[square(p.site.x,p.site.z,Math.min(1.15,p.site.width/32,p.site.depth/32)*32,p.site.angle)]:[];
  if(p.site&&Math.min(p.site.width,p.site.depth)>=11.2)buildingFootprints.push({parcelId:p.id,points:occupied[0]});
